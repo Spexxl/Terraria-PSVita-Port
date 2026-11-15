@@ -97,8 +97,8 @@ Exports:
 
 `tools/versions.env` centralizes the versions. Highlights:
 
-- **ILSpyCmd 9.1**: the 11.x line targets .NET 10; the host has .NET 8. The future builder
-  will use `ICSharpCode.Decompiler` as a library and may pin another version.
+- **ILSpyCmd 9.1**: the 11.x line targets .NET 10; the host has .NET 8. The builder uses
+  `ICSharpCode.Decompiler` 9.1 as a library and applies one known output fix.
 - **VitaSDK 2026.08**: current channel; the bootstrap downloads signed packages.
 - **Mono 6.14.1**: reference toolchain from the Stardew port. It already contains the
   cross AOT compiler, a minimal BCL and native libraries (FNA3D, FAudio, SDL3, vitaGL,

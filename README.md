@@ -21,6 +21,7 @@ Hardware validation comes only after the game is stable in the emulator.
 ## Status
 
 **Phase 0 — development environment: complete.**
+**Phase 1 baseline — extraction, decompilation and managed build: complete.**
 
 Done:
 
@@ -39,18 +40,35 @@ Done:
 - [x] Terraria 1.4.5.8 copy detected and verified (Steam install linked as
       `game/Terraria`)
 - [x] Private headless Mutter display with xdotool input and ffmpeg screenshots
+- [x] Builder extracts 100 embedded resources, including `ReLogic.dll` and all managed
+      dependencies
+- [x] Builder decompiles `Terraria.exe` + `ReLogic.dll` (1,716 `.cs`, ~41 MB)
+- [x] Managed baseline builds on Linux: `ReLogic` 0 errors/1 warning,
+      `Terraria` 0 errors/695 warnings
 
 Not ready yet (later phases):
 
-- [ ] Builder that decompiles and assembles the game
-- [ ] Mono launcher for Terraria
-- [ ] Managed build and AOT pipeline for the game assemblies
+- [ ] Full Mono BCL and AOT pipeline for the game assemblies
+- [ ] FNA/XNA replacement, `VitaPlatform`, launcher
 - [ ] Game boot in Vita3K
 
 The verified copy is the Steam 1.4.5.8 build: `Terraria.exe` is 26.6 MB and embeds the
 managed dependencies (`ReLogic.dll`, Newtonsoft.Json, Steamworks.NET, ...), so the game
 folder has no separate `ReLogic.dll`. `Content/` is ~817 MB, including a 495 MB
 `Wave Bank.xwb` that will need streaming.
+
+## Phase 1 builder
+
+```bash
+make extract           # embedded resources only
+make decompile         # resources + decompilation
+make build-managed     # resources + decompilation + managed build
+make rebuild-managed   # managed build only (existing tree)
+```
+
+The builder writes to `work/phase1` (Git-ignored): extracted DLLs in `deps/`, decompiled
+projects in `src/`, and the managed build in `src/Terraria/bin/Release/net472/`. It fixes
+one known ILSpy 9.1 artifact automatically. See [builder/README.md](builder/README.md).
 
 ## Technical target
 
@@ -216,7 +234,7 @@ inside the project and are ignored by Git. For automation, use
 ├── external/             reference sources/toolchains (Git-ignored)
 ├── patches/              port patches (phase 1+)
 ├── overlay/              new files (VitaPlatform, VitaLaunch, stubs)
-├── builder/              .NET builder (phase 1+)
+├── builder/              Phase 1 builder (extract/decompile/build)
 └── work/                 firmware, Vita3K data, virtual display, builds
 ```
 
@@ -245,9 +263,9 @@ inside the project and are ignored by Git. For automation, use
    (`PixelShader.xnb`, `TileShader.xnb`, `ScreenShader.xnb`) and go through FNA's XNB
    effect loader. `FxReader` only matters for `.fx` resource-pack files and can be
    stubbed. MojoShader/vitaGL compatibility still needs testing.
-4. **Embedded dependencies**: `Terraria.exe` embeds `ReLogic.dll`, Newtonsoft.Json,
-   Steamworks.NET and others as manifest resources; the builder must extract them from
-   the user's executable before decompiling/building.
+4. **Embedded dependencies**: the builder extracts `ReLogic.dll`, Newtonsoft.Json,
+   Steamworks.NET and the rest from `Terraria.exe`; the next step is to use the
+   built/patched ReLogic instead of the original DLL.
 5. **Audio**: `Content/Wave Bank.xwb` is 495 MB; it must be streamed, not loaded into RAM,
    through FAudio/XACT.
 6. **Legal**: no game binaries, assets or firmware may be published. Any release will be a

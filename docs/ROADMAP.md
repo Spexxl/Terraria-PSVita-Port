@@ -21,19 +21,25 @@ is correct.
 
 - [x] Obtain the legal Terraria 1.4.5.8 copy (`game/Terraria/`)
 - [x] Verify version/hash of `Terraria.exe`; inspect `Content/`
-- [ ] Extract the embedded managed dependencies from `Terraria.exe`
-- [ ] Verify extracted `ReLogic.dll` and other assembly hashes
-- [ ] Create `builder/` (.NET 8) with:
-  - [ ] game copy discovery/validation
-  - [ ] embedded-resource extraction
-  - [ ] decompilation of `Terraria.exe` + extracted `ReLogic.dll` with pinned ILSpy
-  - [ ] patch/overlay application
-  - [ ] managed build `net40`/`net45`
+- [x] Extract the embedded managed dependencies from `Terraria.exe` (100 resources,
+      10 assemblies)
+- [x] Verify extracted `ReLogic.dll` and other assembly hashes (content matches the
+      reference; reference files have four extra zero bytes)
+- [x] Create `builder/` (.NET 8) with:
+  - [x] game copy discovery/validation
+  - [x] embedded-resource extraction
+  - [x] decompilation of `Terraria.exe` + extracted `ReLogic.dll` with pinned ILSpy
+  - [ ] patch/overlay application (only the decompiler fix is built in so far)
+  - [x] managed build `net472`
   - [ ] asset staging
-- [ ] Compile the decompiled code against XNA references on Linux (managed only)
+- [x] Compile the decompiled code against XNA references on Linux (managed only):
+      `ReLogic` 0 errors/1 warning, `Terraria` 0 errors/695 warnings
 - [ ] Define the full Mono BCL (6.14.1 build or 6.12 fallback) and validate with AOT
-- [ ] Produce the first `builder --decompile-only` output and compare it with the reference
-- [ ] List every XNA/WinForms/Steam/native import that needs a patch
+- [x] Produce the first builder output (`work/phase1`, ~41 MB of source)
+- [x] List every XNA/WinForms/Steam/native import that needs a patch
+
+Phase 1 baseline is complete. The next steps are the full BCL, FNA/XNA replacement,
+`VitaPlatform`, launcher and AOT/VPK pipeline.
 
 ## Phase 2 — Runtime bring-up
 

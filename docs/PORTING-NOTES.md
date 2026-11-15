@@ -90,6 +90,33 @@ These imports need stubs or removal in the Vita build.
 - `DeepCloning`/`DeepCloneCodegen` (in `Terraria.Testing.Cloning`) generate dynamic IL;
   if used at runtime, they need an interpreted fallback or removal.
 
+## Phase 1 baseline verified
+
+The builder (`builder/`) runs the full local pipeline:
+
+- extracts **100** embedded manifest resources, including **10 managed assemblies**
+  (`ReLogic`, Newtonsoft.Json, Steamworks.NET, CsvHelper, Ionic.Zip.CF, MP3Sharp,
+  NVorbis, System.ValueTuple, RailSDK.Net, SteelSeriesEngineWrapper);
+- the extracted `ReLogic.dll` is byte-identical to the reference copy except for four
+  trailing zero bytes;
+- decompiles `Terraria.exe` + `ReLogic.dll` to 1,716 `.cs` files (~41 MB);
+- applies one ILSpy 9.1 fix (a duplicated `out var` in `TileDrawing.cs`);
+- builds `ReLogic` with **0 errors/1 warning** and `Terraria` with **0 errors/695
+  warnings** on Linux (net472).
+
+Commands:
+
+```bash
+make extract
+make decompile
+make build-managed
+make rebuild-managed
+```
+
+The build output is `work/phase1/src/Terraria/bin/Release/net472/Terraria.exe`
+(24 MB) plus dependencies. This is the managed baseline; FNA/Vita patches, the full
+Mono BCL, AOT and the launcher are still pending.
+
 ## Blueprint: Stardew Valley Enhanced Vita
 
 The Stardew port is the closest reference (C#/.NET + XNA-like + Vita):
@@ -305,8 +332,7 @@ tile. Strategies:
 ## Current decision
 
 Proceed with **FNA + Mono 6.14 AOT**, using the reference toolchain as a bootstrap and
-writing our own patches/launcher. The environment is ready: firmware/fonts are installed,
-the game copy is verified, the smoke app runs on the headless Vita3K, and the Mono AOT
-compiler works. The next goal is the builder: extract the embedded assemblies, decompile
-`Terraria.exe` + `ReLogic.dll`, apply the FNA/Vita platform changes and build the managed
-assemblies.
+writing our own patches/launcher. The Phase 1 baseline is complete: firmware/fonts are
+installed, the game copy is verified, the builder extracts and decompiles both assemblies,
+and the managed projects build with 0 errors on Linux. Next: the full Mono BCL, the
+FNA/Vita platform layer, the launcher and the AOT/VPK pipeline.

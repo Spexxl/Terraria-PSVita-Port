@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot clean
+.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed clean
 
 help:
 	@printf '%s\n' \
@@ -10,6 +10,11 @@ help:
 	  '  make setup             install/verify .NET, ILSpy, VitaSDK and Vita3K' \
 	  '  make check             show the environment status' \
 	  '  make smoke             build the smoke-test VPK (smoke/hello-vita)' \
+	  '  make builder-help      show the Phase 1 builder options' \
+	  '  make extract           extract embedded DLLs/resources from Terraria.exe' \
+	  '  make decompile         extract + decompile Terraria and ReLogic' \
+	  '  make build-managed     extract + decompile + managed build' \
+	  '  make rebuild-managed   managed build only (existing decompiled tree)' \
 	  '  make fetch-reference   clone the decompiled reference source' \
 	  '  make fetch-toolchain   download the Mono/FNA reference toolchain (Stardew)' \
 	  '  make fetch-firmware    download official PS Vita firmware + fonts' \
@@ -32,6 +37,21 @@ check:
 
 smoke:
 	bash smoke/hello-vita/build.sh
+
+builder-help:
+	@source tools/env.sh && dotnet run --project builder -c Release -- --help
+
+extract:
+	@source tools/env.sh && dotnet run --project builder -c Release -- --extract-only
+
+decompile:
+	@source tools/env.sh && dotnet run --project builder -c Release -- --decompile-only
+
+build-managed:
+	@source tools/env.sh && dotnet run --project builder -c Release -- --managed-only
+
+rebuild-managed:
+	@source tools/env.sh && dotnet run --project builder -c Release -- --build-only
 
 fetch-reference:
 	bash tools/fetch-reference.sh
