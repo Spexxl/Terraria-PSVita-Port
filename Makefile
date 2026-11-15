@@ -1,22 +1,28 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check smoke fetch-reference fetch-toolchain vita3k clean
+.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot clean
 
 help:
 	@printf '%s\n' \
 	  'Terraria PS Vita - available targets:' \
 	  '' \
-	  '  make setup            install/verify .NET, ILSpy, VitaSDK and Vita3K' \
-	  '  make check            show the environment status' \
-	  '  make smoke            build the smoke-test VPK (smoke/hello-vita)' \
-	  '  make fetch-reference  clone the decompiled reference source' \
-	  '  make fetch-toolchain  download the Mono/FNA reference toolchain (Stardew)' \
-	  '  make vita3k           open Vita3K with project-local data' \
+	  '  make setup             install/verify .NET, ILSpy, VitaSDK and Vita3K' \
+	  '  make check             show the environment status' \
+	  '  make smoke             build the smoke-test VPK (smoke/hello-vita)' \
+	  '  make fetch-reference   clone the decompiled reference source' \
+	  '  make fetch-toolchain   download the Mono/FNA reference toolchain (Stardew)' \
+	  '  make fetch-firmware    download official PS Vita firmware + fonts' \
+	  '  make install-firmware  download and install firmware + fonts into Vita3K' \
+	  '  make install-virtual   install the headless-display input tools (xdotool)' \
+	  '  make vita3k            open Vita3K on the real display' \
+	  '  make vita3k-virtual    start the private headless display' \
+	  '  make vita3k-stop       stop the private display and Vita3K' \
+	  '  make vita3k-screenshot capture the visible app window' \
 	  '  make vita3k ARGS="--firmware /path/PSVUPDAT.PUP"' \
-	  '  make clean            remove build artifacts only' \
+	  '  make clean             remove build artifacts only' \
 	  '' \
-	  'Read README.md, docs/TOOLCHAIN.md and docs/VITA3K.md.'
+	  'For headless automation, use tools/vita3k-virtual.sh run -r TITLEID.'
 
 setup:
 	bash tools/install.sh
@@ -33,8 +39,26 @@ fetch-reference:
 fetch-toolchain:
 	bash tools/fetch-reference-toolchain.sh
 
+fetch-firmware:
+	bash tools/fetch-firmware.sh
+
+install-firmware:
+	bash tools/fetch-firmware.sh --install
+
+install-virtual:
+	bash tools/install-virtual.sh
+
 vita3k:
 	bash tools/run-vita3k.sh $(ARGS)
+
+vita3k-virtual:
+	bash tools/vita3k-virtual.sh start
+
+vita3k-stop:
+	bash tools/vita3k-virtual.sh stop
+
+vita3k-screenshot:
+	bash tools/vita3k-virtual.sh screenshot
 
 clean:
 	rm -rf smoke/hello-vita/build work/build

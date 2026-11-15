@@ -21,6 +21,25 @@ Analysis based on the decompiled reference source
 | `ContentManager` | 1 file |
 | `Texture2D.FromStream` | 1 file |
 
+## Verified game copy
+
+The user's Steam copy (app `105600`) is linked as `game/Terraria`:
+
+- `Terraria.exe`: 26,597,888 bytes, SHA-256
+  `960a03bff6050cf7be16dfc1a7b19e10fc2c4f8f835a6a3b135a50dd9e6ba2f3`, version
+  **1.4.5.8** (confirmed from the assembly metadata).
+- The managed dependencies (`ReLogic.dll`, Newtonsoft.Json, Steamworks.NET, CsvHelper,
+  Ionic.Zip.CF, MP3Sharp, NVorbis, ...) are **embedded as manifest resources** inside
+  `Terraria.exe`. There is no separate `ReLogic.dll` in the folder. The builder must
+  extract these resources before decompiling/building.
+- `Content/` is ~817 MB. It contains `.xnb` assets, compiled shader `.xnb` files, XACT
+  `Sound Bank.xsb` / `TerrariaMusic.xgs`, and `Wave Bank.xwb` (495,773,696 bytes).
+- The Wave Bank must be streamed; loading it into RAM is not viable.
+- The decompilation reference contains extracted copies under `_build/`/`_refs/`, but the
+  builder must use the user's own executable and verify the extracted hashes.
+
+## Original project
+
 The original project is `net472`, `PlatformTarget=x86`, `LangVersion=14.0`,
 `UseWindowsForms=true`, with references to:
 
@@ -148,10 +167,24 @@ The Windows build, however, hardcodes `Platform.Current = new WindowsPlatform()`
     `ux0:data/Terraria`. The launcher should set the cwd to `ux0:data/Terraria` (or
     equivalents) so `ContentManager` finds `Content/`.
 
-## Shaders: the FxReader blocker
+## Shaders: vanilla `.xnb` vs. `FxReader`
 
-`Terraria.Testing.FxReader` reads the `.fx` file as **HLSL text** and calls the
-`EffectProcessor` from `Microsoft.Xna.Framework.Content.Pipeline` at runtime:
+The Steam content ships **compiled** shader files:
+
+```text
+Content/PixelShader.xnb
+Content/TileShader.xnb
+Content/ScreenShader.xnb
+```
+
+They have the XNB magic, platform `w`, version 5 and LZX compression (flags `0x80`).
+`AssetInitializer` registers `XnbReader` for `.xnb`, `PngReader` for `.png` and
+`Terraria.Testing.FxReader` for `.fx`. FNA's `Effect`/XNB loader plus MojoShader should
+handle the compiled `.xnb` effects; **no HLSL compiler is needed for the vanilla game**.
+
+`FxReader` is only used for `.fx` source files (custom resource packs). It reads the file
+as HLSL text and calls `EffectProcessor` from `Microsoft.Xna.Framework.Content.Pipeline` at
+runtime:
 
 ```csharp
 CompiledEffectContent compiled = new EffectProcessor().Process(
@@ -160,19 +193,12 @@ CompiledEffectContent compiled = new EffectProcessor().Process(
 return new Effect(graphicsDevice, compiled.GetEffectCode());
 ```
 
-FNA **does not compile HLSL**: it loads effect bytecode (FX) and translates it with
-MojoShader. Therefore the current path does not run on the Vita. Options:
+FNA does not compile HLSL. For Vita, stub or replace the `.fx` reader; it is not a boot
+blocker for the vanilla game. If resource packs are supported later, precompile the `.fx`
+files at build time and load the bytecode.
 
-- precompile the `.fx` files (`PixelShader`, `TileShader`, `ScreenShader`, etc.) at build
-  time and replace `FxReader` with a compiled-bytecode reader;
-- generate effect `.xnb` files with the Windows Content Pipeline and load them through
-  `XnbReader`/`ContentManager`;
-- keep a Windows/Wine step in the builder only for shaders (equivalent to the Stardew
-  SerializerGen step).
-
-Likely tools: `fxc.exe` (DirectX SDK) through Wine/Windows, or the XNA Content Pipeline
-running in a Windows helper. It is not installed yet; this is the next technical blocker
-after the runtime.
+MojoShader → vitaGL compatibility with the vanilla `.xnb` effects still needs testing;
+some effects may require fixes or rewrites.
 
 ## Alternative: vita-mono-port (MIT)
 
@@ -243,17 +269,19 @@ tile. Strategies:
 - reduce textures/atlases and use BC3;
 - GC parameters and avoid per-frame allocations.
 
-### 2. Assets
+### 2. Assets and audio
 
-- Find out how `ReLogic` loads `.xnb` and whether FNA can read the same files.
-- Measure `Content/` size and the peak RAM during loading.
-- Music `.xwb` probably needs streaming.
+- The managed dependencies are embedded in `Terraria.exe`; extract and verify them first.
+- Measure `Content/` size and peak RAM during loading.
+- `Wave Bank.xwb` is 495 MB: stream it through FAudio/XACT, never load it whole.
+- Check the `.xnb` effect files with FNA/MojoShader/vitaGL.
 
 ### 3. Shaders
 
-- Catalog every `.fx`/effect used.
-- Test MojoShader → vitaGL in Vita3K.
-- Prepare a fallback for shaders that fail to compile.
+- Vanilla shaders are compiled `.xnb`; test them through FNA's effect loader.
+- Stub/remove `FxReader` for `.fx` resource packs (runtime HLSL compilation is not
+  available on Vita).
+- Catalog any effect that fails in MojoShader/vitaGL and prepare fallbacks.
 
 ### 4. AOT/reflection
 
@@ -277,5 +305,8 @@ tile. Strategies:
 ## Current decision
 
 Proceed with **FNA + Mono 6.14 AOT**, using the reference toolchain as a bootstrap and
-writing our own patches/launcher. The first goal is a C# AOT hello world + FNA on Vita3K;
-then Terraria boot.
+writing our own patches/launcher. The environment is ready: firmware/fonts are installed,
+the game copy is verified, the smoke app runs on the headless Vita3K, and the Mono AOT
+compiler works. The next goal is the builder: extract the embedded assemblies, decompile
+`Terraria.exe` + `ReLogic.dll`, apply the FNA/Vita platform changes and build the managed
+assemblies.

@@ -11,8 +11,9 @@ Hardware validation comes only after the game is stable in the emulator.
 > patches, documentation and build tooling.
 >
 > To use the port you need a **legitimate copy of Terraria** (Steam/GOG) and must extract
-> the files from your own installation. The Vita3K firmware is also the user's
-> responsibility.
+> the files from your own installation. Official Sony firmware is downloaded from Sony's
+> servers by `tools/fetch-firmware.sh` into `work/firmware`; it is never committed or
+> redistributed.
 >
 > Terraria © Re-Logic. PlayStation Vita © Sony. This project is not affiliated with,
 > endorsed or sponsored by Re-Logic or Sony.
@@ -31,16 +32,25 @@ Done:
 - [x] Decompiled reference source (pinned commit)
 - [x] Reference Mono 6.14 + FNA3D/FAudio/SDL3/vitaGL toolchain
 - [x] Mono cross AOT validated (`Compiled: 4/4`, `mono_aot_module_*` symbol)
-- [x] Smoke-test VPK (`make smoke`) installed in Vita3K (`ux0/app/TRRA00001`);
-      boot still waits for firmware
+- [x] Smoke-test VPK (`make smoke`) booted on Vita3K and wrote
+      `hello-vita: toolchain ok`
+- [x] Official Sony 3.74 firmware + 3.73 font package installed in the
+      project-local Vita3K
+- [x] Terraria 1.4.5.8 copy detected and verified (Steam install linked as
+      `game/Terraria`)
+- [x] Private headless Mutter display with xdotool input and ffmpeg screenshots
 
-Not ready yet (depends on you or later phases):
+Not ready yet (later phases):
 
-- [ ] Your Terraria copy in `game/Terraria/` — no Steam installation detected
-- [ ] Vita3K firmware (`PSVUPDAT.PUP`) + font package
 - [ ] Builder that decompiles and assembles the game
 - [ ] Mono launcher for Terraria
+- [ ] Managed build and AOT pipeline for the game assemblies
 - [ ] Game boot in Vita3K
+
+The verified copy is the Steam 1.4.5.8 build: `Terraria.exe` is 26.6 MB and embeds the
+managed dependencies (`ReLogic.dll`, Newtonsoft.Json, Steamworks.NET, ...), so the game
+folder has no separate `ReLogic.dll`. `Content/` is ~817 MB, including a 495 MB
+`Wave Bank.xwb` that will need streaming.
 
 ## Technical target
 
@@ -61,7 +71,7 @@ Not ready yet (depends on you or later phases):
 ```text
 Your Terraria 1.4.5.8 copy (Steam/GOG)
         │
-        ├─ Terraria.exe + ReLogic.dll + Content/
+        ├─ Terraria.exe (embedded managed DLLs) + Content/
         ▼
 ILSpy decompilation (pinned version and settings)
         ▼
@@ -95,42 +105,80 @@ make check
 # 3. Build the smoke-test VPK
 make smoke
 
-# 4. Open Vita3K (project-local data in work/vita3k-data)
+# 4. Download and install the official Sony firmware + fonts
+make install-firmware
+
+# 5. Install the headless-display input tools
+make install-virtual
+
+# 6. Open Vita3K on the real display
 make vita3k
 
-# 5. Research references (optional; already downloaded in this environment)
+# 7. Research references (optional; already downloaded in this environment)
 make fetch-reference
 make fetch-toolchain
 ```
 
-### Vita3K firmware
-
-The emulator needs the official Sony firmware. Download `PSVUPDAT.PUP` from the
-[official PS Vita system software page](https://www.playstation.com/en-us/support/hardware/psvita/system-software/)
-and install the font package as well. Then:
+For headless runs (no window on your desktop):
 
 ```bash
-# Install firmware and open the emulator
-tools/run-vita3k.sh --firmware /path/to/PSVUPDAT.PUP
+tools/vita3k-virtual.sh start
+tools/vita3k-virtual.sh run -r TRRA00001
+tools/vita3k-virtual.sh screenshot work/shot.png
+tools/vita3k-virtual.sh stop
+```
 
-# Or from the GUI: File → Install Firmware
-make vita3k
+### Vita3K firmware
+
+```bash
+make install-firmware
+```
+
+This downloads the official Sony **3.74** `PSVUPDAT.PUP` and the **3.73** font package
+`PSP2UPDAT.PUP` from Sony's servers, verifies their SHA-256/SHA-512, and installs them
+into the project-local Vita3K. The files stay in `work/firmware` and are never committed.
+
+The manual path is still available:
+
+```bash
+tools/fetch-firmware.sh            # download + verify only
+tools/fetch-firmware.sh --install  # download + install
+tools/run-vita3k.sh --firmware /path/to/PSVUPDAT.PUP
 ```
 
 Details in [docs/VITA3K.md](docs/VITA3K.md).
 
+### Headless virtual display
+
+`tools/vita3k-virtual.sh` starts a private headless Mutter compositor (1280×720) with its
+own XDG runtime, so Vita3K never opens a window on your session. It also provides
+screenshots and input automation:
+
+```bash
+tools/vita3k-virtual.sh start
+tools/vita3k-virtual.sh run -r TRRA00001     # direct-run a game
+tools/vita3k-virtual.sh windows
+tools/vita3k-virtual.sh screenshot work/shot.png
+tools/vita3k-virtual.sh click 640 360
+tools/vita3k-virtual.sh key Return
+tools/vita3k-virtual.sh type "hello"
+tools/vita3k-virtual.sh stop
+```
+
+`make install-virtual` downloads and extracts the xdotool/libxdo RPMs into
+`tools/xdotool` without root. The regular `make vita3k` still uses your real display.
+
 ### Your Terraria copy
 
-The future builder will look for the installation in `game/Terraria/` (or accept
-`--game`). Put only files from your legal copy there:
+The verified Steam copy is linked locally:
 
 ```text
-game/Terraria/
-  Terraria.exe
-  ReLogic.dll
-  Content/
-  ...
+game/Terraria -> /home/sll/.local/share/Steam/steamapps/common/Terraria
 ```
+
+The builder will use it (or another path passed with `--game`). The game folder contains
+`Terraria.exe` (1.4.5.8, with the managed dependencies embedded) and `Content/`; there is
+no separate `ReLogic.dll`.
 
 See [game/README.md](game/README.md). The Steam app ID is `105600`; the version must be
 **1.4.5.8**.
@@ -146,11 +194,14 @@ See [game/README.md](game/README.md). The Steam app ID is `105600`; the version 
 | vitaGL | r1488 | VitaSDK |
 | SDL3 | 3.4.16 | VitaSDK |
 | Vita3K | v0.2.1 4343-7c431436 | `tools/vita3k` |
+| Vita3K firmware | 3.74 | `work/vita3k-data/Vita3K/Vita3K/vs0` |
+| Vita3K font package | 3.73 | `work/vita3k-data/Vita3K/Vita3K/sa0` |
+| xdotool | 3.20211022.1 | `tools/xdotool/usr/bin/xdotool` |
 | Mono cross AOT (reference) | 6.14.1 | `external/stardew-toolchain/toolchain/mono/bin/mono-sgen` |
 
 The environment runs inside the VS Code Flatpak (Freedesktop SDK 25.08). Heavy tools live
-inside the project and are ignored by Git. If the Vita3K GUI fails inside the sandbox, use
-`tools/run-vita3k.sh --host ...`.
+inside the project and are ignored by Git. For automation, use
+`tools/vita3k-virtual.sh`; the regular GUI can fall back to `tools/run-vita3k.sh --host ...`.
 
 ## Repository layout
 
@@ -159,14 +210,14 @@ inside the project and are ignored by Git. If the Vita3K GUI fails inside the sa
 ├── README.md
 ├── Makefile
 ├── docs/                 architecture, roadmap, toolchain, Vita3K, research
-├── tools/                install/check/env/run-vita3k + pinned versions
+├── tools/                install/check/env/run-vita3k/virtual/firmware scripts
 ├── smoke/hello-vita/     minimal VPK that validates the VitaSDK chain
-├── game/                 your Terraria copy (Git-ignored)
+├── game/                 your Terraria copy (Git-ignored; symlink)
 ├── external/             reference sources/toolchains (Git-ignored)
 ├── patches/              port patches (phase 1+)
 ├── overlay/              new files (VitaPlatform, VitaLaunch, stubs)
 ├── builder/              .NET builder (phase 1+)
-└── work/                 Vita3K data and builds (Git-ignored)
+└── work/                 firmware, Vita3K data, virtual display, builds
 ```
 
 ## Technical decisions
@@ -190,13 +241,15 @@ inside the project and are ignored by Git. If the Vita3K GUI fails inside the sa
    per-frame allocations reduced.
 2. **AOT + reflection**: Newtonsoft.Json, `Reflection.Emit` and ReLogic's dynamic loading
    may require prejit, an interpreter fallback or patches.
-3. **Shaders**: Terraria's `FxReader` compiles HLSL at runtime through the XNA Content
-   Pipeline, which FNA does not have. The `.fx` files (`PixelShader`, `TileShader`,
-   `ScreenShader`) will have to be precompiled at build time and loaded as effect
-   bytecode; this is the main technical blocker after the runtime.
-4. **Audio**: XACT/FAudio and `.xwb` banks need streaming and a Vita audio backend.
-5. **ReLogic.dll**: proprietary helper library; it must be decompiled from the user's copy
-   and patched as well.
+3. **Assets/shaders**: vanilla shaders are already compiled `.xnb` files
+   (`PixelShader.xnb`, `TileShader.xnb`, `ScreenShader.xnb`) and go through FNA's XNB
+   effect loader. `FxReader` only matters for `.fx` resource-pack files and can be
+   stubbed. MojoShader/vitaGL compatibility still needs testing.
+4. **Embedded dependencies**: `Terraria.exe` embeds `ReLogic.dll`, Newtonsoft.Json,
+   Steamworks.NET and others as manifest resources; the builder must extract them from
+   the user's executable before decompiling/building.
+5. **Audio**: `Content/Wave Bank.xwb` is 495 MB; it must be streamed, not loaded into RAM,
+   through FAudio/XACT.
 6. **Legal**: no game binaries, assets or firmware may be published. Any release will be a
    builder/patches that the user runs against their own copy.
 

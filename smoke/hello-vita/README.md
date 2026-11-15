@@ -20,24 +20,27 @@ Output: `smoke/hello-vita/build/hello-vita.vpk`.
 
 ## Run in Vita3K
 
-Vita3K firmware must be installed (`docs/VITA3K.md`). Then:
+Firmware and fonts are installed with `make install-firmware`. Then:
 
 ```bash
+# Private headless display (no window on your desktop)
+tools/vita3k-virtual.sh run -r TRRA00001
+
+# Real display
 tools/run-vita3k.sh smoke/hello-vita/build/hello-vita.vpk
 ```
 
-The VPK is installed and executed. In console mode:
-
-```bash
-tools/run-vita3k.sh -z -r TRRA00001
-```
-
-The file appears at:
+The app writes:
 
 ```text
 work/vita3k-data/Vita3K/Vita3K/ux0/data/terraria-vita/smoke.txt
 ```
 
-If the VPK installs but the app does not start, check the Vita3K log
-(`find work/vita3k-data -iname 'Vita3K.log'`) to see whether the firmware is complete.
-Without firmware, the VPK installs to `ux0/app/TRRA00001` but never executes.
+The verified headless run wrote:
+
+```text
+hello-vita: toolchain ok
+```
+
+If the file appears, the VPK → install → run chain works. The emulator keeps running after
+the smoke app exits; stop it with `tools/vita3k-virtual.sh stop`.

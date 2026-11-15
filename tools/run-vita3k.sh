@@ -7,14 +7,24 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 source "$ROOT/tools/env.sh"
 
+# Delegate automated/headless runs to the private virtual display.
+if [ "${1:-}" = "--virtual" ]; then
+    shift
+    exec "$ROOT/tools/vita3k-virtual.sh" run "$@"
+fi
+
 APP="$ROOT/tools/vita3k/AppRun"
 if [ ! -x "$APP" ]; then
     echo "ERROR: Vita3K is not installed. Run: make setup" >&2
     exit 1
 fi
 
-mkdir -p "$VITA3K_DATA_HOME"
+mkdir -p "$VITA3K_DATA_HOME" \
+    "$ROOT/work/vita3k-data/config" \
+    "$ROOT/work/vita3k-data/cache"
 export XDG_DATA_HOME="$VITA3K_DATA_HOME"
+export XDG_CONFIG_HOME="$ROOT/work/vita3k-data/config"
+export XDG_CACHE_HOME="$ROOT/work/vita3k-data/cache"
 
 if [ "${1:-}" = "--host" ]; then
     shift
@@ -22,7 +32,11 @@ if [ "${1:-}" = "--host" ]; then
         echo "ERROR: flatpak-spawn is not available" >&2
         exit 1
     }
-    exec flatpak-spawn --host env XDG_DATA_HOME="$VITA3K_DATA_HOME" "$APP" "$@"
+    exec flatpak-spawn --host env \
+        XDG_DATA_HOME="$VITA3K_DATA_HOME" \
+        XDG_CONFIG_HOME="$ROOT/work/vita3k-data/config" \
+        XDG_CACHE_HOME="$ROOT/work/vita3k-data/cache" \
+        "$APP" "$@"
 fi
 
 if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && [ -z "${QT_QPA_PLATFORM:-}" ]; then

@@ -9,7 +9,7 @@ The result is a static `eboot.bin` + VPK, with the original assets in `ux0:data/
 ```text
 ┌─────────────────────────────────────────────────────────────────────┐
 │  User copy (Steam/GOG)                                              │
-│  Terraria.exe · ReLogic.dll · Content/ · managed dependencies       │
+│  Terraria.exe (embedded managed DLLs) · Content/                    │
 └───────────────┬─────────────────────────────────────────────────────┘
                 │ ILSpy (pinned version/settings)
                 ▼
@@ -27,7 +27,7 @@ The result is a static `eboot.bin` + VPK, with the original assets in `ux0:data/
                 ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │  Managed assemblies                                                 │
-│  Terraria.exe · ReLogic.dll · FNA.dll · BCL                         │
+│  Terraria.exe · ReLogic.dll (extracted) · FNA.dll · BCL             │
 └───────────────┬─────────────────────────────────────────────────────┘
                 │ mono-sgen --aot=static,asmonly,mtriple=armv7-vita-eabi
                 ▼
@@ -49,19 +49,25 @@ The result is a static `eboot.bin` + VPK, with the original assets in `ux0:data/
         Vita3K  →  hardware
 ```
 
+Development runs use a private headless Mutter display (`tools/vita3k-virtual.sh`) so
+Vita3K never opens a window on the user's desktop. Screenshots and input are automated
+with ffmpeg/xdotool; the firmware is installed into the project-local Vita3K.
+
 ## Components
 
 ### 1. Managed game code (not versioned)
 
 - `Terraria.exe`: main assembly; uses XNA 4.0, WinForms in 6 files, Steamworks in 18,
   and `DllImport` for `nfd`, `user32`, `kernel32`, `Pdh`, `dbghelp` and X11.
+- **Embedded managed dependencies**: `ReLogic.dll`, `Newtonsoft.Json`, `Steamworks.NET`,
+  `CsvHelper`, `Ionic.Zip.CF`, `MP3Sharp`, `NVorbis`, `RailSDK.Net`,
+  `SteelSeriesEngineWrapper` and others are stored as manifest resources inside
+  `Terraria.exe`. The builder must extract them from the user's executable first.
 - `ReLogic.dll`: proprietary helper library (assets, threading, utilities, RGB
-  peripherals). It must also be decompiled and patched.
-- Managed dependencies: `Newtonsoft.Json`, `Steamworks.NET`, `CsvHelper`,
-  `Ionic.Zip.CF`, `MP3Sharp`, `NVorbis`, `RailSDK.Net`, `SteelSeriesEngineWrapper`.
-- Assets: the user's `Content/` folder (`.xnb`, `.xwb`, etc.).
+  peripherals). It must be decompiled and patched after extraction.
+- Assets: the user's `Content/` folder (~817 MB: `.xnb`, `.xwb`, `.xsb`, `.xgs`).
 
-None of this is committed. The local builder decompiles and assembles it.
+None of this is committed. The local builder extracts, decompiles and assembles it.
 
 ### 2. FNA / FNA3D / SDL3 / vitaGL
 
@@ -147,15 +153,18 @@ million** tiles. This is the biggest risk in the project. Possible strategies:
 ## Audio
 
 - FAudio implements XACT; the user's `.xwb`/`.xsb` banks are streamed.
-- Music likely needs conversion/streaming so it does not fill RAM.
+- `Content/Wave Bank.xwb` is 495 MB; it must never be loaded whole into RAM.
 - The Vita audio backend (SceAudio) is used through SDL3/FAudio; validate latency and
   crackle in Vita3K and then on hardware.
 
 ## Shaders
 
-- Terraria uses XNA/FX effects (290 `Effect` references).
-- MojoShader translates to GLSL; vitaGL compiles at runtime (or from cache).
-- Problematic shaders need manual rewrites or a precompiled version.
+- Vanilla Terraria ships compiled `.xnb` effects (`PixelShader.xnb`, `TileShader.xnb`,
+  `ScreenShader.xnb`); they go through FNA's XNB/effect loader and MojoShader.
+- `Terraria.Testing.FxReader` only handles `.fx` source files (resource packs) and uses
+  the XNA Content Pipeline at runtime; stub or replace it on Vita.
+- MojoShader translates effect bytecode to GLSL; vitaGL compiles at runtime (or from
+  cache). Problematic shaders may need manual rewrites.
 - Vita3K emulates GXM; a shader that works in the emulator may fail on hardware.
 
 ## Threading

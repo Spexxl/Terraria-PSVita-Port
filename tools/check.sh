@@ -67,10 +67,15 @@ if [ -x "$VITA3K_APP" ] && "$VITA3K_APP" -v >/dev/null 2>&1; then
 else
     miss "Vita3K (tools/vita3k)"
 fi
-if find "$VITA3K_DATA_HOME/Vita3K/Vita3K/vs0" -type f 2>/dev/null | head -1 | grep -q .; then
-    ok "Vita3K firmware installed"
+if [ -n "$(find "$VITA3K_DATA_HOME/Vita3K/Vita3K/vs0" -type f -print -quit 2>/dev/null)" ]; then
+    ok "Vita3K system firmware installed"
 else
-    warn "Vita3K firmware not installed (PSVUPDAT.PUP is user-provided)"
+    warn "Vita3K firmware not installed (run make install-firmware)"
+fi
+if [ -n "$(find "$VITA3K_DATA_HOME/Vita3K/Vita3K/sa0" -type f -print -quit 2>/dev/null)" ]; then
+    ok "Vita3K font package installed"
+else
+    warn "Vita3K font package not installed (run make install-firmware)"
 fi
 if [ -d /dev/dri ] && [ -n "$(ls -A /dev/dri 2>/dev/null)" ]; then
     ok "/dev/dri available"
@@ -86,6 +91,26 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; then
     ok "display: ${WAYLAND_DISPLAY:-$DISPLAY}"
 else
     warn "no WAYLAND_DISPLAY/DISPLAY: the Vita3K GUI will not open"
+fi
+
+printf '\nVirtual display:\n'
+for cmd in mutter dbus-run-session ffmpeg; do
+    if flatpak-spawn --host sh -c "command -v $cmd >/dev/null 2>&1" 2>/dev/null; then
+        ok "$cmd (host)"
+    else
+        warn "$cmd missing on the host"
+    fi
+done
+if [ -x "$ROOT/tools/xdotool/usr/bin/xdotool" ] && [ -f "$ROOT/tools/xdotool/usr/lib64/libxdo.so.3" ]; then
+    ok "xdotool (local)"
+else
+    warn "xdotool missing (run make install-virtual)"
+fi
+if [ -f "$ROOT/work/display-runtime/display.env" ] \
+    && flatpak-spawn --host sh -c "pgrep -f '[m]utter --headless --wayland --virtual-monitor 1280x720' >/dev/null 2>&1" 2>/dev/null; then
+    ok "headless Mutter running (make vita3k-screenshot / make vita3k-stop)"
+else
+    warn "headless Mutter not running (make vita3k-virtual)"
 fi
 
 printf '\nGame and references:\n'

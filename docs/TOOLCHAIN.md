@@ -14,6 +14,10 @@
 | SceShaccCgExt | 1.0.1 | VitaSDK | `vdpm` |
 | libmathneon | r11 | VitaSDK | `vdpm` |
 | Vita3K | v0.2.1 4343-7c431436 | `tools/vita3k` | continuous release |
+| Vita3K system firmware | 3.74 | `work/vita3k-data/Vita3K/Vita3K/vs0` | Sony official PUP |
+| Vita3K font package | 3.73 | `work/vita3k-data/Vita3K/Vita3K/sa0` | Sony official PUP |
+| xdotool/libxdo | 3.20211022.1 | `tools/xdotool` | Fedora RPM, extracted locally |
+| Headless Mutter + ffmpeg | host | host commands | Fedora host |
 | Mono cross AOT | 6.14.1 | `external/stardew-toolchain/toolchain/mono/bin/mono-sgen` | reference toolchain |
 | Mono BCL (reference) | 6.14.1 | `external/stardew-toolchain/toolchain/mono/lib/mono/4.5` | reference toolchain |
 | FNA3D/FAudio/SDL3/vitaGL (reference) | — | `external/stardew-toolchain/toolchain/lib` | reference toolchain |
@@ -57,7 +61,23 @@ bash tools/install.sh --with-reference-toolchain
 # or
 make fetch-reference
 make fetch-toolchain
+
+# Vita3K firmware + fonts (official Sony files)
+make install-firmware
+
+# Headless display input tools (xdotool/libxdo, no root)
+make install-virtual
 ```
+
+The firmware files are downloaded from Sony's official servers into `work/firmware` and
+installed into the project-local Vita3K. They are never committed.
+
+`tools/vita3k-virtual.sh` starts a private headless Mutter display with its own XDG
+runtime. Use it for automated game runs and screenshots; see `docs/VITA3K.md`.
+
+The headless setup is Fedora-host specific: `make install-virtual` downloads the
+`xdotool`/`libxdo` RPMs with `dnf` and uses the host's `mutter`, `dbus-run-session` and
+`ffmpeg`. On another distribution, install equivalent packages manually.
 
 ## Per-session environment
 
@@ -84,22 +104,23 @@ Exports:
   cross AOT compiler, a minimal BCL and native libraries (FNA3D, FAudio, SDL3, vitaGL,
   Mono). It is a research bootstrap; for distribution, rebuild from upstream.
 
-## Pending: shader compiler
+## Shader compiler (only for `.fx` resource packs)
 
-`Terraria.Testing.FxReader` compiles `.fx` at runtime with the **XNA Content Pipeline**
-(`EffectProcessor`). FNA does not compile HLSL; it loads effect bytecode. For the port,
-the shaders (`PixelShader`, `TileShader`, `ScreenShader`, ...) must be precompiled at
-build time.
+Vanilla Terraria ships **compiled** shader `.xnb` files (`Content/PixelShader.xnb`,
+`TileShader.xnb`, `ScreenShader.xnb`). They go through FNA's XNB effect loader and
+MojoShader; no HLSL compiler is needed for the normal game.
 
-No tool for that is installed yet. Options to evaluate in Phase 3:
+`Terraria.Testing.FxReader` still compiles `.fx` source at runtime with the XNA Content
+Pipeline (`EffectProcessor`) and is only used for `.fx` files such as custom resource
+packs. On Vita it can be stubbed or replaced; optional future work:
 
 - a Windows helper with XNA Game Studio/DirectX SDK (`fxc.exe`) running the game's own
   `Microsoft.Xna.Framework.Content.Pipeline`;
 - `fxc.exe` through Wine;
 - a custom pipeline that produces FX bytecode compatible with MojoShader/FNA.
 
-This is the main technical blocker after the runtime. Do not confuse it with MojoShader:
-MojoShader translates DX9 bytecode to GLSL, it does not compile HLSL.
+Do not confuse this with MojoShader: MojoShader translates DX9 bytecode to GLSL, it does
+not compile HLSL. Vanilla shader compatibility with vitaGL still needs testing.
 
 ## Flatpak / sandbox
 
@@ -109,9 +130,10 @@ it has access to the host, network, `/dev/dri` and display sockets. Consequences
 - there is no `apt/dnf` inside the sandbox; install everything into `tools/` or use
   `flatpak-spawn --host`;
 - the host .NET (`$HOME/dotnet`) is visible and compatible;
-- the Vita3K AppImage is extracted; if the GUI fails inside the sandbox, run:
-  `tools/run-vita3k.sh --host ...`;
-- the firmware and the game copy remain the user's files.
+- the Vita3K AppImage is extracted; for automated/headless runs use
+  `tools/vita3k-virtual.sh` (private Mutter display). The regular GUI can use
+  `tools/run-vita3k.sh --host ...` if needed;
+- the firmware, the font package and the game copy remain local user files.
 
 ## Mono AOT validation
 
@@ -152,6 +174,7 @@ MONO_PATH=<BCL 4.5>
   the corresponding source and allow relinking. The reference toolchain includes the
   source of the vitaGL it used (`lib/licenses/vitaGL-*-source.tar.xz`).
 - **Terraria/ReLogic**: proprietary; never redistribute.
-- **Sony firmware/modules**: proprietary; never redistribute.
+- **Sony firmware/modules**: proprietary; downloaded from Sony's official servers for
+  local use, never redistributed.
 
 This repository does not distribute game binaries or third-party build artifacts.

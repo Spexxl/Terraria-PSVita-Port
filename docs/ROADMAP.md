@@ -9,18 +9,24 @@
 - [x] Decompiled reference source (pinned commit)
 - [x] Reference Mono 6.14 + FNA3D/FAudio/SDL3/vitaGL toolchain
 - [x] Mono AOT validated
-- [x] Smoke-test VPK
+- [x] Smoke-test VPK (booted on Vita3K; wrote `hello-vita: toolchain ok`)
+- [x] Official Sony 3.74 firmware + 3.73 font package installed
+- [x] Terraria 1.4.5.8 copy detected, linked and verified
+- [x] Private headless Mutter display + xdotool/ffmpeg automation
 
 ## Phase 1 — Baseline and builder
 
 Goal: prove that the user's copy decompiles and builds, and that the dependency inventory
 is correct.
 
-- [ ] Obtain the legal Terraria 1.4.5.8 copy (`game/Terraria/`)
-- [ ] Verify version/hashes of `Terraria.exe`, `ReLogic.dll` and `Content/`
+- [x] Obtain the legal Terraria 1.4.5.8 copy (`game/Terraria/`)
+- [x] Verify version/hash of `Terraria.exe`; inspect `Content/`
+- [ ] Extract the embedded managed dependencies from `Terraria.exe`
+- [ ] Verify extracted `ReLogic.dll` and other assembly hashes
 - [ ] Create `builder/` (.NET 8) with:
   - [ ] game copy discovery/validation
-  - [ ] decompilation of `Terraria.exe` + `ReLogic.dll` with pinned ILSpy
+  - [ ] embedded-resource extraction
+  - [ ] decompilation of `Terraria.exe` + extracted `ReLogic.dll` with pinned ILSpy
   - [ ] patch/overlay application
   - [ ] managed build `net40`/`net45`
   - [ ] asset staging
@@ -52,9 +58,10 @@ Goal: reach the title screen/main menu in Vita3K.
 
 - [ ] Replace XNA references with FNA
 - [ ] Stubs for WinForms, Steamworks, RailSDK, SteelSeries, `nfd`, `user32`, `kernel32`
-- [ ] Decompile/patch `ReLogic.dll`
+- [ ] Extract and patch `ReLogic.dll`
 - [ ] Patch paths (`Main.SavePath`, assets) to `ux0:data/Terraria`
-- [ ] **Precompile the `.fx` files and replace `FxReader`** (shader blocker)
+- [ ] Validate the vanilla `.xnb` effects through FNA/MojoShader/vitaGL
+- [ ] Stub/remove `FxReader` for `.fx` resource packs
 - [ ] AOT all required assemblies
 - [ ] Link the VPK with assets from the user's copy
 - [ ] Fix the initial boot crash
@@ -69,7 +76,7 @@ Goal: create/load a small world and play in Vita3K.
 - [ ] Render tiles, background, lighting
 - [ ] Inventory, crafting, basic NPCs
 - [ ] Save/load
-- [ ] Audio and music
+- [ ] Audio: stream `Wave Bank.xwb` (495 MB) through FAudio/XACT
 - [ ] Measure FPS/memory and optimize
 - [ ] Redesign tile storage to fit memory
 - [ ] Evaluate medium/large worlds

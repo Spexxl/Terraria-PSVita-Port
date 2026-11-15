@@ -179,7 +179,7 @@ Environment ready.
 Next steps:
   1. make check
   2. make smoke
-  3. Install the Vita3K firmware (you provide the PSVUPDAT.PUP):
-       tools/run-vita3k.sh --firmware /path/to/PSVUPDAT.PUP
-  4. Put your Terraria copy in game/Terraria/ (see game/README.md)
+  3. make install-firmware   # official Sony 3.74 + font package
+  4. make install-virtual    # headless display tools
+  5. Put your Terraria copy in game/Terraria/ (see game/README.md)
 EOF

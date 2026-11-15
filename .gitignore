@@ -30,6 +30,7 @@ PSVUPDAT.PUP
 /tools/dotnet/
 /tools/downloads/
 /tools/mono-host/
+/tools/xdotool/
 /tools/**/build/
 /tools/**/bin/
 /tools/**/obj/
