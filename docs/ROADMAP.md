@@ -1,0 +1,86 @@
+# Roadmap
+
+## Phase 0 — Environment (complete)
+
+- [x] Repository structure, `.gitignore`, `.gitattributes`
+- [x] .NET 8 SDK, ILSpyCmd
+- [x] VitaSDK 2026.08 + vitaGL + SDL3 + vitaShaRK + SceShaccCgExt + libmathneon
+- [x] Vita3K with project-local data
+- [x] Decompiled reference source (pinned commit)
+- [x] Reference Mono 6.14 + FNA3D/FAudio/SDL3/vitaGL toolchain
+- [x] Mono AOT validated
+- [x] Smoke-test VPK
+
+## Phase 1 — Baseline and builder
+
+Goal: prove that the user's copy decompiles and builds, and that the dependency inventory
+is correct.
+
+- [ ] Obtain the legal Terraria 1.4.5.8 copy (`game/Terraria/`)
+- [ ] Verify version/hashes of `Terraria.exe`, `ReLogic.dll` and `Content/`
+- [ ] Create `builder/` (.NET 8) with:
+  - [ ] game copy discovery/validation
+  - [ ] decompilation of `Terraria.exe` + `ReLogic.dll` with pinned ILSpy
+  - [ ] patch/overlay application
+  - [ ] managed build `net40`/`net45`
+  - [ ] asset staging
+- [ ] Compile the decompiled code against XNA references on Linux (managed only)
+- [ ] Define the full Mono BCL (6.14.1 build or 6.12 fallback) and validate with AOT
+- [ ] Produce the first `builder --decompile-only` output and compare it with the reference
+- [ ] List every XNA/WinForms/Steam/native import that needs a patch
+
+## Phase 2 — Runtime bring-up
+
+Goal: FNA and Mono running on the Vita (through Vita3K) with small tests.
+
+- [ ] Choose the FNA version and document the commit
+- [ ] Build FNA/FNA3D/FAudio/SDL3 for ARMv7/Vita
+- [ ] Write the C launcher (heap, stack, Mono init, AOT, FS, log)
+- [ ] `VitaPlatform` + `VitaPathService`/`VitaClipboard`/`VitaWindowService`/IME
+- [ ] `VitaLaunch` (no `kernel32`) and `IsFna`/`IsXna` flags
+- [ ] Skip `StartForceLoad`/`ForceJITOnAssembly` in full AOT
+- [ ] Disable `AssetFileWatcher` on Vita
+- [ ] `SocialMode.None` + guard/stub for `SocialAPI.Friends`
+- [ ] Test 1: C# hello world AOT + launcher → VPK → Vita3K
+- [ ] Test 2: FNA sprite/texture + input → VPK → Vita3K
+- [ ] Test 3: FAudio/XACT + sound → VPK → Vita3K
+- [ ] Measure memory and boot time
+
+## Phase 3 — Terraria boot
+
+Goal: reach the title screen/main menu in Vita3K.
+
+- [ ] Replace XNA references with FNA
+- [ ] Stubs for WinForms, Steamworks, RailSDK, SteelSeries, `nfd`, `user32`, `kernel32`
+- [ ] Decompile/patch `ReLogic.dll`
+- [ ] Patch paths (`Main.SavePath`, assets) to `ux0:data/Terraria`
+- [ ] **Precompile the `.fx` files and replace `FxReader`** (shader blocker)
+- [ ] AOT all required assemblies
+- [ ] Link the VPK with assets from the user's copy
+- [ ] Fix the initial boot crash
+- [ ] Reach the logo/main menu
+- [ ] Controller input and UI scaling
+
+## Phase 4 — Playable world
+
+Goal: create/load a small world and play in Vita3K.
+
+- [ ] Generate a small world
+- [ ] Render tiles, background, lighting
+- [ ] Inventory, crafting, basic NPCs
+- [ ] Save/load
+- [ ] Audio and music
+- [ ] Measure FPS/memory and optimize
+- [ ] Redesign tile storage to fit memory
+- [ ] Evaluate medium/large worlds
+
+## Phase 5 — Hardening and hardware
+
+- [ ] Problematic shaders/rewrites/cache
+- [ ] Stable threading/GC
+- [ ] Virtual keyboard, touch, options
+- [ ] Test in Vita3K with Vulkan and OpenGL
+- [ ] Test on a real PS Vita (kubridge, libshacccg, logs)
+- [ ] Hardware clock/memory profile
+- [ ] Final packaging and install README
+- [ ] Distributable builder (without Re-Logic content)
