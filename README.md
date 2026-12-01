@@ -22,7 +22,7 @@ Hardware validation comes only after the game is stable in the emulator.
 
 **Phase 0 — development environment: complete.**
 **Phase 1 baseline — extraction, decompilation and managed build: complete.**
-**Phase 2 — FNA/Vita managed profile implemented; native runtime bring-up pending.**
+**Phase 2 — the Vita runtime starts the Terraria game loop in Vita3K.**
 
 Done:
 
@@ -53,12 +53,12 @@ Done:
 - [x] 25 host Mono service/assembly checks + ARM branch relocation regression test
 - [x] Full AOT and ARM objects: FNA 9,355/9,355, ReLogic 2,148/2,148,
       Terraria 32,518/32,518 methods (native link/boot still pending)
+- [x] Native runtime VPK, static FNA libraries and managed startup probe in Vita3K
 
 Not ready yet (later phases):
 
 - [ ] Full Mono BCL and AOT pipeline for the game assemblies
-- [ ] Native launcher and matched FNA/native runtime integration
-- [ ] Game boot in Vita3K
+- [ ] Audio, world loading and gameplay validation
 
 The verified copy is the Steam 1.4.5.8 build: `Terraria.exe` is 26.6 MB and embeds the
 managed dependencies (`ReLogic.dll`, Newtonsoft.Json, Steamworks.NET, ...), so the game
@@ -75,6 +75,8 @@ make rebuild-managed   # managed build only (existing tree)
 make build-vita-managed # separate FNA/Vita profile in work/vita-managed
 make test-vita-managed  # Vita service checks using host Mono
 make aot-managed       # full AOT + ARM objects for the three port assemblies
+make runtime-vpk       # link the local Vita runtime and package its launcher
+make vita3k-game       # stage your game build and run it on the virtual display
 ```
 
 The builder writes to `work/phase1` (Git-ignored): extracted DLLs in `deps/`, decompiled
@@ -82,8 +84,8 @@ projects in `src/`, and the managed build in `src/Terraria/bin/Release/net472/`.
 one known ILSpy 9.1 artifact automatically. See [builder/README.md](builder/README.md).
 
 The Vita profile uses local FNA/Mono dependencies and keeps the XNA baseline separate.
-See [docs/VITA-MANAGED.md](docs/VITA-MANAGED.md) for prerequisites, implemented patches
-and the remaining native runtime work. It does not yet produce a game VPK.
+See [docs/VITA-MANAGED.md](docs/VITA-MANAGED.md) for prerequisites, shader compiler
+staging and instructions to run the game build in Vita3K.
 
 ## Technical target
 
@@ -95,7 +97,7 @@ and the remaining native runtime work. It does not yet produce a game VPK.
 | Display | 960×544, 60 Hz |
 | Memory | ~365 MiB MAIN with `ATTRIBUTE2=12` + ~112 MiB CDRAM |
 | Initial emulator | Vita3K (Vulkan or OpenGL) |
-| Port runtime | Static Mono 6.14.1 + AOT |
+| Port runtime | Static Mono 6.14.1 JIT in Vita3K; AOT for hardware remains in progress |
 | Graphics | FNA + FNA3D + MojoShader + SDL3 + vitaGL |
 | Audio | FAudio (XACT) + SDL3 |
 
@@ -108,17 +110,15 @@ Your Terraria 1.4.5.8 copy (Steam/GOG)
         ▼
 ILSpy decompilation (pinned version and settings)
         ▼
-Port patches (XNA→FNA, WinForms/Steam stubs, paths, input, memory, audio)
+Port patches (XNA→FNA, platform services, paths, input and memory)
         ▼
-dotnet build (net40/net45, IL)
-        ▼
-Mono 6.14.1 cross AOT (ARMv7)  ──►  .o objects
+dotnet build (net472, IL)  ──►  optional Mono ARMv7 cross-AOT objects
         ▼
 C launcher + static FNA3D/FAudio/SDL3/vitaGL/Mono
         ▼
 vita-elf-create → vita-make-fself → vita-mksfoex → vita-pack-vpk
         ▼
-ux0:data/Terraria (assets) + Terraria.vpk
+ux0:data/Terraria (managed assemblies and local assets) + terraria-runtime.vpk
         ▼
 Vita3K  ──►  real PS Vita (later phase)
 ```

@@ -18,6 +18,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 source "$ROOT/tools/env.sh"
+VITA3K_APP="${VITA3K_VIRTUAL_APP:-$VITA3K_APP}"
 
 RUNTIME="$ROOT/work/display-runtime"
 MUTTER_LOG="$RUNTIME/mutter.log"
@@ -45,7 +46,7 @@ start_mutter() {
     if [ -f "$MUTTER_PID_FILE" ] && [ -f "$SCREEN_ENV" ]; then
         # shellcheck source=/dev/null
         source "$SCREEN_ENV"
-        if host kill -0 "$(cat "$MUTTER_PID_FILE")" 2>/dev/null; then
+        if host kill -0 "$(cat "$MUTTER_PID_FILE")" 2>/dev/null && xdo getdisplaygeometry >/dev/null 2>&1; then
             return 0
         fi
     fi
@@ -62,7 +63,7 @@ start_mutter() {
     : > "$MUTTER_LOG"
 
     log "Starting headless Mutter (1280x720)"
-    host sh -c "cd '$ROOT' && nohup setsid env XDG_RUNTIME_DIR='$MUTTER_XDG_RUNTIME' HOME='$HOME' dbus-run-session -- mutter --headless --wayland --virtual-monitor 1280x720 > '$MUTTER_LOG' 2>&1 & echo \$! > '$MUTTER_PID_FILE'"
+    host sh -c "cd '$ROOT' || exit; nohup setsid env XDG_RUNTIME_DIR='$MUTTER_XDG_RUNTIME' HOME='$HOME' dbus-run-session -- mutter --headless --wayland --virtual-monitor 1280x720 > '$MUTTER_LOG' 2>&1 & echo \$! > '$MUTTER_PID_FILE'"
 
     for _ in $(seq 1 60); do
         grep -q 'Using public X11 display' "$MUTTER_LOG" 2>/dev/null && break
@@ -114,10 +115,20 @@ start_vita3k() {
     start_mutter
     stop_vita3k
 
-    local args
-    args="$(printf '%q ' "$@")"
     log "Starting Vita3K on $DISPLAY_NUM: ${*:-<GUI>}"
-    host sh -c "cd '$ROOT' && nohup setsid env -i HOME='$HOME' PATH=/usr/bin:/bin DISPLAY='$DISPLAY_NUM' XAUTHORITY='$AUTH' XDG_RUNTIME_DIR='$MUTTER_XDG_RUNTIME' XDG_DATA_HOME='$ROOT/work/vita3k-data' XDG_CONFIG_HOME='$ROOT/work/vita3k-data/config' XDG_CACHE_HOME='$ROOT/work/vita3k-data/cache' QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=none QT_OPENGL=software MANGOHUD=0 VKBASALT=0 '$VITA3K_APP' -B OpenGL $args > '$VITA3K_LOG' 2>&1 & echo \$! > '$VITA3K_PID_FILE'"
+    host sh -c '
+        cd "$1" || exit
+        log_file="$2"
+        pid_file="$3"
+        shift 3
+        nohup setsid env -i "$@" > "$log_file" 2>&1 &
+        echo "$!" > "$pid_file"
+    ' sh "$ROOT" "$VITA3K_LOG" "$VITA3K_PID_FILE" \
+        HOME="$HOME" PATH=/usr/bin:/bin DISPLAY="$DISPLAY_NUM" XAUTHORITY="$AUTH" \
+        XDG_RUNTIME_DIR="$MUTTER_XDG_RUNTIME" XDG_DATA_HOME="$ROOT/work/vita3k-data" \
+        XDG_CONFIG_HOME="$ROOT/work/vita3k-data/config" XDG_CACHE_HOME="$ROOT/work/vita3k-data/cache" \
+        SDL_VIDEODRIVER=x11 QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=none QT_OPENGL=software \
+        MANGOHUD=0 VKBASALT=0 "$VITA3K_APP" -B "${VITA3K_RENDERER:-OpenGL}" "$@"
 }
 
 xdo() {

@@ -23,8 +23,9 @@ internal static class Program
         Check(Platform.Current.Type == PlatformType.Vita, "Vita platform selected");
         Check(!Platform.IsWindows && !Platform.IsLinux && !Platform.IsOSX, "No desktop platform selected");
         var paths = Platform.Get<IPathService>();
-        Check(paths.GetStoragePath() == "ux0:data", "Storage root");
-        Check(paths.GetStoragePath("Terraria") == "ux0:data/Terraria", "No duplicated Terraria path");
+        Check(paths.GetStoragePath() == "/ux0:/data", "Rooted Mono storage path");
+        Check(paths.GetStoragePath("Terraria") == "/ux0:/data/Terraria", "No duplicated Terraria path");
+        paths = (IPathService)Activator.CreateInstance(paths.GetType(), new object[] { Path.GetFullPath("ux0-data") });
 
         // The runner sets a temporary working directory, so Vita paths are harmless
         // relative filenames on the Linux host. Exercise preservation and collisions.
@@ -33,7 +34,7 @@ internal static class Program
         paths.MoveToRecycleBin("files/player.plr");
         File.WriteAllText("files/player.plr", "second save");
         paths.MoveToRecycleBin("files/player.plr");
-        string trash = "ux0:data/Terraria/Trash";
+        string trash = Path.Combine(paths.GetStoragePath("Terraria"), "Trash");
         Check(!File.Exists("files/player.plr"), "Moved the original save");
         Check(Directory.GetFiles(trash).Select(File.ReadAllText).OrderBy(s => s)
             .SequenceEqual(new[] { "first save", "second save" }), "Recycle preserves both saves");

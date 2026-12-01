@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed clean
+.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed runtime-vpk vita3k-game vita3k-mono-probe clean
 
 help:
 	@printf '%s\n' \
@@ -19,6 +19,9 @@ help:
 	  '  make rebuild-vita-managed  reapply FNA/Vita profile and build existing tree' \
 	  '  make test-vita-managed     check Vita services using host Mono (after build)' \
 	  '  make aot-managed           full AOT + ARM objects for FNA/ReLogic/Terraria' \
+	  '  make runtime-vpk          build the local Mono/FNA Vita launcher' \
+	  '  make vita3k-game          stage and run the built game in isolated Vita3K' \
+	  '  make vita3k-mono-probe    verify Mono and managed file IO in Vita3K' \
 	  '  make fetch-reference   clone the decompiled reference source' \
 	  '  make fetch-toolchain   download the Mono/FNA reference toolchain (Stardew)' \
 	  '  make fetch-firmware    download official PS Vita firmware + fonts' \
@@ -68,6 +71,18 @@ test-vita-managed:
 
 aot-managed:
 	bash tools/aot-managed.sh
+
+runtime-vpk:
+	bash tools/build-runtime.sh
+
+vita3k-game: runtime-vpk
+	python3 tools/stage-vita3k.py
+	bash tools/vita3k-virtual.sh run --frontend sdl -l 2 -r TRRA00002
+
+vita3k-mono-probe: runtime-vpk
+	@source tools/env.sh && dotnet build smoke/mono-vita/BootProbe.csproj -c Release -v minimal
+	python3 tools/stage-vita3k.py --probe
+	bash tools/vita3k-virtual.sh run --frontend sdl -l 2 -r TRRA00002
 
 fetch-reference:
 	bash tools/fetch-reference.sh

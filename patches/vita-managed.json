@@ -33,7 +33,7 @@
     "File": "Terraria/Terraria/Program.cs",
     "Reason": "Skip reflection/JIT/static-constructor preloading in full AOT",
     "Before": "if (!Main.SkipAssemblyLoad)",
-    "After": "if (!VitaLaunch.FullAot && !Main.SkipAssemblyLoad)"
+    "After": "if (!VitaLaunch.SkipDesktopPreload && !Main.SkipAssemblyLoad)"
   },
   {
     "File": "Terraria/Terraria/Program.cs",
@@ -57,7 +57,7 @@
     "File": "Terraria/Terraria/Main.cs",
     "Reason": "Avoid FileSystemWatcher regardless of the saved desktop setting",
     "Before": "if (Setting_AssetFileWatcherEnabled)",
-    "After": "if (!VitaLaunch.FullAot && Setting_AssetFileWatcherEnabled)"
+    "After": "if (!VitaLaunch.SkipDesktopPreload && Setting_AssetFileWatcherEnabled)"
   },
   {
     "File": "Terraria/Terraria/Main.cs",
@@ -113,5 +113,391 @@
     "Reason": "All registered powers are classes; avoid an unsupported Mono gsharedvt wrapper",
     "Before": "public void Register<T>(string nameInServerConfig) where T : ICreativePower, new()",
     "After": "public void Register<T>(string nameInServerConfig) where T : class, ICreativePower, new()"
+  },
+  {
+    "File": "Terraria/Terraria/Program.cs",
+    "Reason": "Keep managed diagnostics in a persistent Vita log",
+    "Before": "\t\tInitializeConsoleOutput();",
+    "After": "\t\tVitaLaunch.InitializeLogging();"
+  },
+  {
+    "File": "Terraria/Terraria/Program.cs",
+    "Reason": "Propagate engine startup failures to the native launcher exit status",
+    "Before": "\t\t\tDisplayException(e);",
+    "After": "\t\t\tDisplayException(e);\n\t\t\tthrow;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Start with the small-world allocation budget on Vita",
+    "Before": "rightWorld = 134400f;",
+    "After": "rightWorld = 67200f;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Start with the small-world allocation budget on Vita",
+    "Before": "bottomWorld = 38400f;",
+    "After": "bottomWorld = 19200f;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log the managed initialization phases on Vita",
+    "Before": "\tprotected override void Initialize()\n\t{",
+    "After": "\tprotected override void Initialize()\n\t{\n\t\tConsole.WriteLine(\"Vita: initialize game state\");"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log content sample initialization on Vita",
+    "Before": "\t\tContentSamples.Initialize();",
+    "After": "\t\tConsole.WriteLine(\"Vita: initialize content samples\");\n\t\tContentSamples.Initialize();\n\t\tConsole.WriteLine(\"Vita: content samples ready\");"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log the graphics setup phases on Vita",
+    "Before": "\t\tLoadContent_TryEnteringHiDef();\n\t\tClientInitialize();\n\t\tbase.Initialize();",
+    "After": "\t\tConsole.WriteLine(\"Vita: configure graphics\");\n\t\tLoadContent_TryEnteringHiDef();\n\t\tClientInitialize();\n\t\tConsole.WriteLine(\"Vita: initialize FNA game\");\n\t\tbase.Initialize();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Instrument startup before initialization of content samples",
+    "Before": "rand = new UnifiedRandom((int)DateTime.Now.Ticks);",
+    "After": "Console.WriteLine(\"Vita: seed startup RNG\");\n\t\t\trand = new UnifiedRandom((int)DateTime.Now.Ticks);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Instrument construction of the loading UI and first player",
+    "Before": "\t\tgameTips = new GameTipsDisplay(new GameTipsProvider());",
+    "After": "\t\tConsole.WriteLine(\"Vita: initialize loading UI\");\n\t\tgameTips = new GameTipsDisplay(new GameTipsProvider());\n\t\tConsole.WriteLine(\"Vita: initialize local player\");"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip large startup animation textures while retaining the loading indicator",
+    "Before": "AssetInitializer.LoadSplashAssets();",
+    "After": "AssetInitializer.LoadVitaSplashAssets();"
+  },
+  {
+    "File": "Terraria/Terraria.Initializers/AssetInitializer.cs",
+    "Reason": "Load only the assets needed by the Vita startup screen",
+    "Before": "\tpublic static void Load(bool asyncLoad)",
+    "After": "\tpublic static void LoadVitaSplashAssets()\n\t{\n\t\tTextureAssets.LoadingSunflower = LoadAsset<Texture2D>(\"Images/UI/Sunflower_Loading\", AssetRequestMode.ImmediateLoad);\n\t}\n\n\tpublic static void Load(bool asyncLoad)"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip drawing the optional desktop startup animation",
+    "Before": "if (splashTextureLegoBack.Width() > 0",
+    "After": "if (splashTextureLegoBack != null && splashTextureLegoBack.Width() > 0"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Finish startup without fading from a skipped splash texture",
+    "Before": "fadeCounter = num7;",
+    "After": "fadeCounter = 0;"
+  },
+  {
+    "File": "Terraria/Terraria.Audio/SoundEngine.cs",
+    "Reason": "Use the existing disabled audio implementation until XACT streaming is validated",
+    "Before": "IsAudioSupported = TestAudioSupport();",
+    "After": "IsAudioSupported = false; // Vita boot profile"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/AsyncAssetLoader.cs",
+    "Reason": "Open the XNB only when the render thread is ready to decode it",
+    "Before": "\t\t\t\tbyte[] rawContent;\n\t\t\t\tusing (Stream stream = source.OpenStream(assetName))\n\t\t\t\t{\n\t\t\t\t\trawContent = new byte[stream.Length];\n\t\t\t\t\tstream.Read(rawContent, 0, rawContent.Length);\n\t\t\t\t}\n",
+    "After": "\t\t\t\t// Vita defers opening the stream until this asset is decoded.\n"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/AsyncAssetLoader.cs",
+    "Reason": "Avoid duplicating the compressed XNB in the transfer queue",
+    "Before": "MemoryStream stream2 = new MemoryStream(rawContent, 0, rawContent.Length, writable: false, publiclyVisible: true)",
+    "After": "Stream stream2 = source.OpenStream(assetName)"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Use the native Vita backbuffer dimensions",
+    "Before": "graphics = new GraphicsDeviceManager(this as Game);",
+    "After": "graphics = new GraphicsDeviceManager(this as Game) { PreferredBackBufferWidth = 960, PreferredBackBufferHeight = 544 };"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Allow the native 544-line display without allocating a scaled backbuffer",
+    "Before": "minScreenH = 600;",
+    "After": "minScreenH = 544;"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/AssetRequestMode.cs",
+    "Reason": "Support deferred texture creation until an asset value is used",
+    "Before": "\tAsyncLoad\n",
+    "After": "\tAsyncLoad,\n\tLoadOnAccess\n"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/Asset.cs",
+    "Reason": "Invoke the repository once when a deferred texture is first used",
+    "Before": "public T Value { get; private set; }",
+    "After": "private T _value;\n\n\tinternal Action LoadOnAccess { get; set; }\n\n\tpublic T Value\n\t{\n\t\tget\n\t\t{\n\t\t\tLoadOnAccess?.Invoke();\n\t\t\treturn _value;\n\t\t}\n\t}"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/Asset.cs",
+    "Reason": "Keep asset lifetime operations from triggering the deferred load",
+    "Before": "if (Value is IDisposable disposable)",
+    "After": "if (_value is IDisposable disposable)",
+    "Count": 2
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/Asset.cs",
+    "Reason": "Update the backing field without invoking the getter",
+    "Before": "Value = null;",
+    "After": "_value = null;",
+    "Count": 2
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/Asset.cs",
+    "Reason": "Update the backing field without invoking the getter",
+    "Before": "Value = value;",
+    "After": "_value = value;"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/Asset.cs",
+    "Reason": "Release the deferred loader when disposing the asset",
+    "Before": "if (disposing && Value != null)",
+    "After": "LoadOnAccess = null;\n\t\tif (disposing && _value != null)"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/Asset.cs",
+    "Reason": "Dispose the current value without triggering deferred creation",
+    "Before": "IDisposable disposable = Value as IDisposable;",
+    "After": "IDisposable disposable = _value as IDisposable;"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content/AssetRepository.cs",
+    "Reason": "Register deferred creation inside the repository lock",
+    "Before": "\t\tEnsureTypeSpecificActionsExist<T>();\n\t\tTotalAssets++;",
+    "After": "\t\tif (mode == AssetRequestMode.LoadOnAccess)\n\t\t{\n\t\t\tasset.LoadOnAccess = () => Request<T>(asset.Name, AssetRequestMode.ImmediateLoad);\n\t\t\treturn;\n\t\t}\n\t\tasset.LoadOnAccess = null;\n\t\tEnsureTypeSpecificActionsExist<T>();\n\t\tTotalAssets++;"
+  },
+  {
+    "File": "Terraria/Terraria.Initializers/AssetInitializer.cs",
+    "Reason": "Register startup textures without preloading them all on a constrained device",
+    "Before": "LoadTextures((AssetRequestMode)mode);",
+    "After": "LoadTextures(asyncLoad ? AssetRequestMode.LoadOnAccess : AssetRequestMode.ImmediateLoad);"
+  },
+  {
+    "File": "Terraria/Terraria.Initializers/PlayerDataInitializer.cs",
+    "Reason": "Create player textures as needed for the preview or world",
+    "Before": "pieceIDs[i], AssetRequestMode.AsyncLoad);",
+    "After": "pieceIDs[i], AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria/WaterfallManager.cs",
+    "Reason": "Defer world-only waterfall textures",
+    "Before": "\"Images/Waterfall_\" + i, AssetRequestMode.AsyncLoad);",
+    "After": "\"Images/Waterfall_\" + i, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Enter the menu as soon as the boot assets are ready",
+    "Before": "if (QuickLoad.QuickLoading || SkipAssemblyLoad)\n\t\t{\n\t\t\tquickSplash",
+    "After": "if (VitaLaunch.SkipDesktopPreload || QuickLoad.QuickLoading || SkipAssemblyLoad)\n\t\t{\n\t\t\tquickSplash"
+  },
+  {
+    "File": "Terraria/Terraria.Initializers/AssetInitializer.cs",
+    "Reason": "Defer the large death and combat fonts until the associated screen needs them",
+    "Before": "LoadFonts((AssetRequestMode)mode);",
+    "After": "LoadFonts(asyncLoad ? AssetRequestMode.LoadOnAccess : AssetRequestMode.ImmediateLoad);"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content.Readers/XnbReader.cs",
+    "Reason": "Keep the service provider for streaming Vita font decoding",
+    "Before": "\tprivate readonly ThreadLocal<InternalContentManager> _contentLoader;",
+    "After": "\tprivate readonly IServiceProvider _services;\n\n\tprivate readonly ThreadLocal<InternalContentManager> _contentLoader;"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content.Readers/XnbReader.cs",
+    "Reason": "Store the service provider in XnbReader",
+    "Before": "\t\t_contentLoader = new ThreadLocal<InternalContentManager>(() => new InternalContentManager(services));",
+    "After": "\t\t_services = services;\n\t\t_contentLoader = new ThreadLocal<InternalContentManager>(() => new InternalContentManager(services));"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content.Readers/XnbReader.cs",
+    "Reason": "Stream-decode DynamicSpriteFont XNBs on Vita without allocating full decompressed buffers",
+    "Before": "\tpublic T FromStream<T>(Stream stream) where T : class\n\t{",
+    "After": "\tpublic T FromStream<T>(Stream stream) where T : class\n\t{\n\t\tif (typeof(T) == typeof(ReLogic.Graphics.DynamicSpriteFont))\n\t\t{\n\t\t\treturn VitaFontReader.Read(stream, _services) as T;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Lock minimum screen width to native Vita 960px",
+    "Before": "public static int minScreenW = 800;",
+    "After": "public static int minScreenW = 960;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Start with native Vita 960px screen width",
+    "Before": "public static int screenWidth = 1152;",
+    "After": "public static int screenWidth = 960;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Start with native Vita 544px screen height",
+    "Before": "public static int screenHeight = 864;",
+    "After": "public static int screenHeight = 544;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Force native 960x544 windowed swapchain to avoid FNA3D faux backbuffer renderbuffer crashes in vitaGL",
+    "Before": "\tpublic static void SetDisplayMode(int width, int height, bool fullscreen)\n\t{",
+    "After": "\tpublic static void SetDisplayMode(int width, int height, bool fullscreen)\n\t{\n\t\twidth = 960;\n\t\theight = 544;\n\t\tfullscreen = false;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log transition from splash to main menu",
+    "Before": "\t\t\t\tInitialize_AlmostEverything();\n\t\t\t\tPostContentLoadInitialize();\n\t\t\t\tshowSplash = false;",
+    "After": "\t\t\t\tConsole.WriteLine(\"Vita: initialize almost everything\");\n\t\t\t\tInitialize_AlmostEverything();\n\t\t\t\tConsole.WriteLine(\"Vita: post-content load initialize\");\n\t\t\t\tPostContentLoadInitialize();\n\t\t\t\tshowSplash = false;\n\t\t\t\tConsole.WriteLine(\"Vita: entering main menu\");"
+  },
+  {
+    "File": "Terraria/Terraria/Utils.cs",
+    "Reason": "Trigger LoadOnAccess before reading Asset<Texture2D>.Width",
+    "Before": "\tpublic static int Width(this Asset<Texture2D> asset)\n\t{\n\t\tif (!asset.IsLoaded)\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t\treturn asset.Value.Width;\n\t}",
+    "After": "\tpublic static int Width(this Asset<Texture2D> asset)\n\t{\n\t\tTexture2D value = asset.Value;\n\t\tif (value == null)\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t\treturn value.Width;\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Utils.cs",
+    "Reason": "Trigger LoadOnAccess before reading Asset<Texture2D>.Height",
+    "Before": "\tpublic static int Height(this Asset<Texture2D> asset)\n\t{\n\t\tif (!asset.IsLoaded)\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t\treturn asset.Value.Height;\n\t}",
+    "After": "\tpublic static int Height(this Asset<Texture2D> asset)\n\t{\n\t\tTexture2D value = asset.Value;\n\t\tif (value == null)\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t\treturn value.Height;\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Utils.cs",
+    "Reason": "Trigger LoadOnAccess before reading Asset<Texture2D>.Frame",
+    "Before": "\tpublic static Rectangle Frame(this Asset<Texture2D> tex, int horizontalFrames = 1, int verticalFrames = 1, int frameX = 0, int frameY = 0, int sizeOffsetX = 0, int sizeOffsetY = 0)\n\t{\n\t\tif (!tex.IsLoaded)\n\t\t{\n\t\t\treturn Rectangle.Empty;\n\t\t}\n\t\treturn tex.Value.Frame(horizontalFrames, verticalFrames, frameX, frameY, sizeOffsetX, sizeOffsetY);\n\t}",
+    "After": "\tpublic static Rectangle Frame(this Asset<Texture2D> tex, int horizontalFrames = 1, int verticalFrames = 1, int frameX = 0, int frameY = 0, int sizeOffsetX = 0, int sizeOffsetY = 0)\n\t{\n\t\tTexture2D value = tex.Value;\n\t\tif (value == null)\n\t\t{\n\t\t\treturn Rectangle.Empty;\n\t\t}\n\t\treturn value.Frame(horizontalFrames, verticalFrames, frameX, frameY, sizeOffsetX, sizeOffsetY);\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Utils.cs",
+    "Reason": "Trigger LoadOnAccess before reading Asset<Texture2D>.Size",
+    "Before": "\tpublic static Vector2 Size(this Asset<Texture2D> tex)\n\t{\n\t\tif (!tex.IsLoaded)\n\t\t{\n\t\t\treturn Vector2.Zero;\n\t\t}\n\t\treturn tex.Value.Size();\n\t}",
+    "After": "\tpublic static Vector2 Size(this Asset<Texture2D> tex)\n\t{\n\t\tTexture2D value = tex.Value;\n\t\tif (value == null)\n\t\t{\n\t\t\treturn Vector2.Zero;\n\t\t}\n\t\treturn value.Size();\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Defer the 14k-line Recipe.SetupRecipes JIT spike and 3700-recipe allocation past menu boot",
+    "Before": "\t\tfor (int j = 0; j < Recipe.maxRecipes; j++)\n\t\t{\n\t\t\trecipe[j] = new Recipe();\n\t\t}\n\t\tRecipe.SetupRecipes();\n\t\tContentSamples.FixItemsAfterRecipesAreAdded();\n\t\tItemSorting.SetupWhiteLists();\n\t\tContentSamples.RebuildItemCreativeSortingIDsAfterRecipesAreSetUp();",
+    "After": "\t\tif (!VitaLaunch.DeferWorldRecipes)\n\t\t{\n\t\t\tfor (int j = 0; j < Recipe.maxRecipes; j++)\n\t\t\t{\n\t\t\t\trecipe[j] = new Recipe();\n\t\t\t}\n\t\t\tRecipe.SetupRecipes();\n\t\t\tContentSamples.FixItemsAfterRecipesAreAdded();\n\t\t\tItemSorting.SetupWhiteLists();\n\t\t\tContentSamples.RebuildItemCreativeSortingIDsAfterRecipesAreSetUp();\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Defer Chest.SetupShop(1..99) past menu boot to save JIT and item allocations",
+    "Before": "\t\tshop[0] = Chest.CreateShop();\n\t\tChest.SetupTravelShop();\n\t\tfor (int m = 1; m < 100; m++)\n\t\t{\n\t\t\tshop[m] = Chest.CreateShop();\n\t\t\tshop[m].SetupShop(m);\n\t\t}",
+    "After": "\t\tshop[0] = Chest.CreateShop();\n\t\tif (!VitaLaunch.DeferWorldRecipes)\n\t\t{\n\t\t\tChest.SetupTravelShop();\n\t\t\tfor (int m = 1; m < 100; m++)\n\t\t\t{\n\t\t\t\tshop[m] = Chest.CreateShop();\n\t\t\t\tshop[m].SetupShop(m);\n\t\t\t}\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Shaders/MiscShaderData.cs",
+    "Reason": "Defer MiscShaderData image0 textures until the shader is drawn",
+    "Before": "_uImage0 = Main.Assets.Request<Texture2D>(path);",
+    "After": "_uImage0 = Main.Assets.Request<Texture2D>(path, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Shaders/MiscShaderData.cs",
+    "Reason": "Defer MiscShaderData image1 textures until the shader is drawn",
+    "Before": "_uImage1 = Main.Assets.Request<Texture2D>(path);",
+    "After": "_uImage1 = Main.Assets.Request<Texture2D>(path, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Shaders/MiscShaderData.cs",
+    "Reason": "Defer MiscShaderData image2 textures until the shader is drawn",
+    "Before": "_uImage2 = Main.Assets.Request<Texture2D>(path);",
+    "After": "_uImage2 = Main.Assets.Request<Texture2D>(path, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Shaders/ScreenShaderData.cs",
+    "Reason": "Defer ScreenShaderData textures until the screen effect is drawn",
+    "Before": "_uAssetImages[index] = Main.Assets.Request<Texture2D>(path);",
+    "After": "_uAssetImages[index] = Main.Assets.Request<Texture2D>(path, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Liquid/LiquidRenderer.cs",
+    "Reason": "Defer world-only liquid textures past menu boot",
+    "Before": "_liquidTextures[i] = Main.Assets.Request<Texture2D>(\"Images/Misc/water_\" + i);",
+    "After": "_liquidTextures[i] = Main.Assets.Request<Texture2D>(\"Images/Misc/water_\" + i, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Effects/SimpleOverlay.cs",
+    "Reason": "Defer SimpleOverlay texture in shader constructor until drawn",
+    "Before": "_texture = Main.Assets.Request<Texture2D>((textureName == null) ? \"\" : textureName);\n\t\t_shader = shader;",
+    "After": "_texture = Main.Assets.Request<Texture2D>((textureName == null) ? \"\" : textureName, AssetRequestMode.LoadOnAccess);\n\t\t_shader = shader;"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Effects/SimpleOverlay.cs",
+    "Reason": "Defer SimpleOverlay texture in shader-name constructor until drawn",
+    "Before": "_texture = Main.Assets.Request<Texture2D>((textureName == null) ? \"\" : textureName);\n\t\t_shader = new ScreenShaderData(Main.ScreenShaderRef, shaderName);",
+    "After": "_texture = Main.Assets.Request<Texture2D>((textureName == null) ? \"\" : textureName, AssetRequestMode.LoadOnAccess);\n\t\t_shader = new ScreenShaderData(Main.ScreenShaderRef, shaderName);"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Shaders/WaterShaderData.cs",
+    "Reason": "Defer WaterShaderData ripple texture past menu boot",
+    "Before": "_rippleShapeTexture = Main.Assets.Request<Texture2D>(\"Images/Misc/Ripples\");",
+    "After": "_rippleShapeTexture = Main.Assets.Request<Texture2D>(\"Images/Misc/Ripples\", AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Skies/CreditsRollSky.cs",
+    "Reason": "Defer CreditsRollComposer JIT and Extra_215..241 texture loads until CreditsRollSky is activated",
+    "Before": "\tpublic CreditsRollSky()\n\t{\n\t\tEnsureSegmentsAreMade();\n\t}",
+    "After": "\tpublic CreditsRollSky()\n\t{\n\t\tif (!VitaLaunch.DeferWorldRecipes)\n\t\t{\n\t\t\tEnsureSegmentsAreMade();\n\t\t}\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Effects/EffectManager.cs",
+    "Reason": "Ensure effects are loaded lazily when activated",
+    "Before": "\t\tT val = _effects[name];\n\t\tOnActivate(val, position);",
+    "After": "\t\tT val = _effects[name];\n\t\tval.Load();\n\t\tOnActivate(val, position);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Effects/SkyManager.cs",
+    "Reason": "Skip Reset on skies that have not been loaded yet",
+    "Before": "\t\tforeach (CustomSky value in _effects.Values)\n\t\t{\n\t\t\tvalue.Reset();\n\t\t}",
+    "After": "\t\tforeach (CustomSky value in _effects.Values)\n\t\t{\n\t\t\tif (value.IsLoaded)\n\t\t\t{\n\t\t\t\tvalue.Reset();\n\t\t\t}\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Initializers/ScreenEffectInitializer.cs",
+    "Reason": "Defer eager SkyManager.Instance.Load() past menu boot",
+    "Before": "\t\tSkyManager.Instance.Load();",
+    "After": "\t\tif (!VitaLaunch.DeferWorldRecipes)\n\t\t{\n\t\t\tSkyManager.Instance.Load();\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Defer Mount.Initialize() past menu boot to avoid loading 65+ mount sprite sheets",
+    "Before": "\t\tMount.Initialize();\n\t\tMinecart.Initialize();",
+    "After": "\t\tif (!VitaLaunch.DeferWorldRecipes)\n\t\t{\n\t\t\tMount.Initialize();\n\t\t}\n\t\tMinecart.Initialize();"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Shaders/ArmorShaderData.cs",
+    "Reason": "Defer ArmorShaderData dye textures until the shader is drawn",
+    "Before": "_uImage = Main.Assets.Request<Texture2D>(path);",
+    "After": "_uImage = Main.Assets.Request<Texture2D>(path, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Shaders/HairShaderData.cs",
+    "Reason": "Defer HairShaderData dye textures until the shader is drawn",
+    "Before": "_uImage = Main.Assets.Request<Texture2D>(path);",
+    "After": "_uImage = Main.Assets.Request<Texture2D>(path, AssetRequestMode.LoadOnAccess);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Use EmptyHorizonRenderer on Vita to avoid loading 32+ MB of 1024x1024 sunrise/sunset textures on the first menu frame",
+    "Before": "public IHorizonRenderer HorizonRenderer = new NextHorizonRenderer();",
+    "After": "public IHorizonRenderer HorizonRenderer = new EmptyHorizonRenderer();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Draw the menu directly to the backbuffer without the desktop lighting targets",
+    "Before": "\t\tif (Lighting.UpdateEveryFrame)\n\t\t{\n\t\t\tdrawToScreen = true;",
+    "After": "\t\tif (gameMenu || Lighting.UpdateEveryFrame)\n\t\t{\n\t\t\tdrawToScreen = true;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Record the first completed menu draws in the emulator diagnostic log",
+    "Before": "\t\t\tDrawMenu(gameTime);\n\t\t\tPostDrawMenu(screenSizeCache, screenSizeCacheAfterScaling);",
+    "After": "\t\t\tDrawMenu(gameTime);\n\t\t\tPostDrawMenu(screenSizeCache, screenSizeCacheAfterScaling);\n\t\t\tVitaLaunch.RecordMenuDraw(menuMode);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Avoid allocating 254 unused multiplayer Player instances (~35-50 MiB of Items/arrays) at boot on Vita; share the inactive dummy slot player[255] until multiplayer allocates them",
+    "Before": "\t\tfor (int m = 0; m < 256; m++)\n\t\t{\n\t\t\tplayer[m] = new Player();\n\t\t\tplayer[m].whoAmI = m;\n\t\t}",
+    "After": "\t\tplayer[0] = new Player();\n\t\tplayer[0].whoAmI = 0;\n\t\tplayer[255] = new Player();\n\t\tplayer[255].whoAmI = 255;\n\t\tfor (int m = 1; m < 255; m++)\n\t\t{\n\t\t\tplayer[m] = player[255];\n\t\t}"
   }
 ]

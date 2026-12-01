@@ -1,8 +1,8 @@
 # FNA / Vita managed bring-up
 
 This profile builds the user's Terraria 1.4.5.8 and ReLogic against **FNA**, applies the
-Vita services and entry point, and checks full AOT generation for the three port
-assemblies. It does not yet produce a bootable game VPK.
+Vita services and entry point, and packages a native launcher that runs the managed
+game build in Vita3K. Cross AOT remains a separate build check.
 
 ## Commands
 
@@ -11,6 +11,9 @@ make build-vita-managed       # extract, decompile, patch, overlay, build, verif
 make rebuild-vita-managed     # reapply profile and build the existing tree
 make test-vita-managed        # execute service/assembly checks with host Mono
 make aot-managed             # generate and assemble ARMv7 AOT objects
+make runtime-vpk             # link and package the native runtime
+make vita3k-mono-probe       # test managed startup and storage in Vita3K
+make vita3k-game             # stage and run the game build in Vita3K
 ```
 
 The default output is `work/vita-managed`, separate from the XNA reference build in
@@ -54,8 +57,7 @@ remains open.
 ## Implemented behavior
 
 - Both projects target AnyCPU and reference FNA. Terraria uses a project reference to
-  the rebuilt ReLogic; original embedded DLLs and the Windows assembly resolver are
-  excluded. Dependencies are loaded from disk by the future native launcher.
+  the rebuilt ReLogic. The native launcher loads managed dependencies from disk.
 - `Platform.Current` selects `PlatformType.Vita`. ReLogic's Windows platform/IME source
   is excluded, and its resulting DLL has no WinForms or Drawing reference.
 - Storage resolves to `ux0:data/Terraria`; content resolves to
@@ -75,6 +77,10 @@ remains open.
   inactive WeGame dispatcher uses `SynchronizationContext` instead of WPF.
 - Creative-power registration adds a reference-type constraint. All registered powers
   are classes; this avoids the cross compiler's failing generic value-type wrapper.
+- The menu draws at 960×544. The profile defers desktop texture preloading, skips
+  world-only startup work, and streams the original XNB fonts in blocks. It retains
+  the first font page and pages with Latin or Cyrillic glyphs and common punctuation.
+  Other writing systems require further font work.
 
 ## Patches and checks
 
@@ -120,6 +126,40 @@ rejects missing labels. **Final link placement and Mono's branch-based method-ad
 table still require validation**; object generation alone does not prove these ranges
 are valid in an executable, particularly if the linker inserts veneers.
 
+## Run in Vita3K
+
+The runtime links the Mono, SDL3, FNA3D, FAudio and vitaGL libraries from the local
+reference toolchain. It also uses the Vita GL and native import glue objects from that
+toolchain. The launcher and staging scripts live in this repository.
+
+Install the project-local Vita3K firmware and virtual display tools. Then use the
+following from the repository root, substituting the path to your local PSM shader
+compiler module. [vitaGL prerequisites](https://github.com/Rinnegatamante/vitaGL)
+
+```bash
+make fetch-toolchain
+make build-vita-managed
+make runtime-vpk
+python3 tools/stage-vita3k.py --shader /path/to/libshacccg.suprx
+make vita3k-game
+```
+
+The staging script copies the runtime and BCL into the project-local Vita3K filesystem
+and links `Content` to the local game installation recorded by the builder. The VPK
+contains the launcher, title metadata and icon. Logs are in `work/vita3k-virtual.log`
+and `work/vita3k-data/Vita3K/Vita3K/ux0/data/Terraria/{launcher,managed}.log`.
+Set `VITA3K_VIRTUAL_APP` to the absolute path of another extracted Vita3K `AppRun`
+to test a different emulator build with the same local game data.
+
+The game uses Mono JIT in Vita3K. The interpreter probe writes `Probe/result.txt`
+under the Terraria data directory. Game audio is disabled during this bring-up.
+
+Vita3K 4487-900a3ea2 reaches `Vita: drew main menu` in the managed log. In the
+tested setup the game window remains black. The same issue reproduces in a
+standalone vitaGL color fill and the SDL3 GXM renderer. Build 4343-7c431436 can
+also crash on the first menu draw. To log the backbuffer and display state,
+create an empty `trace-graphics` file in the Terraria data directory and restart.
+
 ## Remaining runtime work
 
 Terraria still references **System.Windows.Forms/System.Drawing** through desktop window
@@ -128,6 +168,6 @@ managed references still compile, although their startup paths are disabled. Rem
 adapt these before final dependency selection. No cross-compiled BCL or dependency
 objects are linked by `make aot-managed`.
 
-The C launcher, Mono initialization, static native import registration, complete BCL/
-dependency AOT, asset staging, VPK packaging, shader/audio validation and Vita3K game boot
-remain pending. The existing C-only smoke VPK is still the emulator-validated executable.
+The launcher still needs game-wide AOT, an audio and world-load pass, and validation on
+PS Vita hardware. The current startup profile defers recipe and shop setup and uses
+a reduced world grid during boot. World loading and multiplayer need their own checks.

@@ -34,10 +34,10 @@ internal static class VitaProfile
             string text = File.ReadAllText(path).Replace("\r\n", "\n");
             foreach (SourceEdit edit in g)
             {
-                int before = Count(text, edit.Before);
-                if (before == edit.Count)
+                int after = Count(text, edit.After);
+                if (after == 0 && Count(text, edit.Before) == edit.Count)
                     text = text.Replace(edit.Before, edit.After, StringComparison.Ordinal);
-                else if (before != 0 || Count(text, edit.After) != edit.Count)
+                else if (after != edit.Count || Count(text.Replace(edit.After, "\0", StringComparison.Ordinal), edit.Before) != 0)
                     throw new InvalidOperationException("Vita patch mismatch: " + edit.File +
                         " (" + edit.Reason + "); decompile a fresh tree using the pinned game version");
             }

@@ -5,8 +5,12 @@ namespace ReLogic.OS.Vita;
 
 internal sealed class VitaPathService : ReLogic.OS.Base.PathService
 {
+    private readonly string _storageRoot;
+
+    public VitaPathService(string storageRoot = "/ux0:/data") => _storageRoot = storageRoot;
+
     // GetStoragePath("Terraria") appends the game directory exactly once.
-    public override string GetStoragePath() => "ux0:data";
+    public override string GetStoragePath() => _storageRoot;
 
     public override void OpenURL(string url)
     {

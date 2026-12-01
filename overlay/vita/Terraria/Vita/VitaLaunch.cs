@@ -1,20 +1,95 @@
 using System;
 using System.IO;
+using System.Text;
 
 namespace Terraria;
 
 public static class VitaLaunch
 {
-    public const bool FullAot = true;
-    public const string DataPath = "ux0:data/Terraria";
+    public const bool SkipDesktopPreload = true;
+    public const bool DeferWorldRecipes = true;
+    // Unix Mono requires a leading slash; the native path shim removes it before
+    // passing the device path to VitaSDK. Keep ':' followed by '/'.
+    public const string DataPath = "/ux0:/data/Terraria";
     public const string ContentPath = DataPath + "/Content";
+    private static TextWriter _nativeOut;
+    private static TextWriter _log;
+    private static TextWriter _tee;
+    private static bool _firstMenuDrawn;
+    private static bool _mainMenuDrawn;
+
+    private sealed class TeeTextWriter : TextWriter
+    {
+        private readonly TextWriter _first;
+        private readonly TextWriter _second;
+
+        public TeeTextWriter(TextWriter first, TextWriter second)
+        {
+            _first = first;
+            _second = second;
+        }
+
+        public override Encoding Encoding => _first.Encoding;
+
+        public override void Write(char value)
+        {
+            _first.Write(value);
+            _second.Write(value);
+        }
+
+        public override void Write(string value)
+        {
+            _first.Write(value);
+            _second.Write(value);
+        }
+
+        public override void WriteLine(string value)
+        {
+            _first.WriteLine(value);
+            _second.WriteLine(value);
+        }
+
+        public override void Flush()
+        {
+            _first.Flush();
+            _second.Flush();
+        }
+    }
+
+    public static void InitializeLogging()
+    {
+        if (_nativeOut == null)
+            _nativeOut = Console.Out;
+        if (_log == null)
+            _log = TextWriter.Synchronized(new StreamWriter(DataPath + "/managed.log") { AutoFlush = true });
+        if (_tee == null)
+            _tee = TextWriter.Synchronized(new TeeTextWriter(_log, _nativeOut));
+        Console.SetOut(_tee);
+        Console.SetError(_tee);
+    }
+
+    public static void RecordMenuDraw(int mode)
+    {
+        if (!_firstMenuDrawn)
+        {
+            Console.WriteLine("Vita: drew menu frame, mode " + mode);
+            _firstMenuDrawn = true;
+        }
+        if (!_mainMenuDrawn && mode == 0)
+        {
+            Console.WriteLine("Vita: drew main menu");
+            _mainMenuDrawn = true;
+        }
+    }
 
     public static int Main(string[] args)
     {
         try
         {
             Directory.CreateDirectory(DataPath);
-            Console.WriteLine("Terraria Vita: FNA / Mono AOT managed entry point");
+            File.Delete(DataPath + "/managed.log");
+            InitializeLogging();
+            Console.WriteLine("Terraria Vita: managed entry point");
             if (!Directory.Exists(ContentPath))
                 throw new DirectoryNotFoundException("Stage your Terraria Content folder at " + ContentPath);
             // The native launcher must set the working directory for crash logs
@@ -24,6 +99,7 @@ public static class VitaLaunch
         }
         catch (Exception error)
         {
+            try { File.AppendAllText(DataPath + "/boot-error.log", error + "\n"); } catch { }
             Console.Error.WriteLine(error);
             return 1;
         }
