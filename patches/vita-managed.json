@@ -1,0 +1,117 @@
+[
+  {
+    "File": "ReLogic/ReLogic.OS/Platform.cs",
+    "Reason": "Select the Vita services without loading WinForms",
+    "Before": "using ReLogic.OS.Windows;",
+    "After": "using ReLogic.OS.Vita;"
+  },
+  {
+    "File": "ReLogic/ReLogic.OS/Platform.cs",
+    "Reason": "Select the Vita platform",
+    "Before": "Current = new WindowsPlatform();",
+    "After": "Current = new VitaPlatform();"
+  },
+  {
+    "File": "ReLogic/ReLogic.OS/PlatformType.cs",
+    "Reason": "Give Vita its own platform identity",
+    "Before": "\tLinux\n",
+    "After": "\tLinux,\n\tVita\n"
+  },
+  {
+    "File": "Terraria/Terraria/Program.cs",
+    "Reason": "Use the game's FNA code paths",
+    "Before": "IsXna = true;",
+    "After": "IsXna = false;"
+  },
+  {
+    "File": "Terraria/Terraria/Program.cs",
+    "Reason": "Use the game's FNA code paths",
+    "Before": "IsFna = false;",
+    "After": "IsFna = true;"
+  },
+  {
+    "File": "Terraria/Terraria/Program.cs",
+    "Reason": "Skip reflection/JIT/static-constructor preloading in full AOT",
+    "Before": "if (!Main.SkipAssemblyLoad)",
+    "After": "if (!VitaLaunch.FullAot && !Main.SkipAssemblyLoad)"
+  },
+  {
+    "File": "Terraria/Terraria/Program.cs",
+    "Reason": "Never request executable JIT pointers on the Vita path",
+    "Before": "\t\tForceJITOnAssembly(assembly);",
+    "After": "\t\t// Vita: assembly code is supplied by the native AOT pipeline."
+  },
+  {
+    "File": "Terraria/Terraria/Program.cs",
+    "Reason": "Do not initialize Steam or WeGame",
+    "Before": "SocialAPI.Initialize();",
+    "After": "SocialAPI.Initialize(SocialMode.None);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Use the staged content directory",
+    "Before": "base.Content.RootDirectory = \"Content\";",
+    "After": "base.Content.RootDirectory = VitaLaunch.ContentPath;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Avoid FileSystemWatcher regardless of the saved desktop setting",
+    "Before": "if (Setting_AssetFileWatcherEnabled)",
+    "After": "if (!VitaLaunch.FullAot && Setting_AssetFileWatcherEnabled)"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "SocialMode.None has no friends module",
+    "Before": "SocialAPI.Friends.OpenJoinInterface();",
+    "After": "SocialAPI.Friends?.OpenJoinInterface();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Do not initialize desktop RGB peripherals",
+    "Before": "ChromaInitializer.Load();",
+    "After": "// Vita: desktop RGB peripherals are disabled."
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Do not update uninitialized desktop RGB peripherals",
+    "Before": "ChromaInitializer.UpdateEvents();",
+    "After": "// Vita: no desktop RGB event updates.",
+    "Count": 2
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Avoid WindowsBase for invalid world-file errors",
+    "Before": "new FileFormatException(",
+    "After": "new InvalidDataException("
+  },
+  {
+    "File": "Terraria/Terraria.Social.WeGame/CurrentThreadRunner.cs",
+    "Reason": "Keep the unused WeGame dispatcher free of WPF for AOT",
+    "Before": "using System.Windows.Threading;",
+    "After": "using System.Threading;"
+  },
+  {
+    "File": "Terraria/Terraria.Social.WeGame/CurrentThreadRunner.cs",
+    "Reason": "Use the portable synchronization API",
+    "Before": "private Dispatcher _dsipatcher;",
+    "After": "private SynchronizationContext _dsipatcher;"
+  },
+  {
+    "File": "Terraria/Terraria.Social.WeGame/CurrentThreadRunner.cs",
+    "Reason": "Use the portable synchronization API",
+    "Before": "_dsipatcher = Dispatcher.CurrentDispatcher;",
+    "After": "_dsipatcher = SynchronizationContext.Current ?? new SynchronizationContext();"
+  },
+  {
+    "File": "Terraria/Terraria.Social.WeGame/CurrentThreadRunner.cs",
+    "Reason": "Use the portable synchronization API",
+    "Before": "_dsipatcher.BeginInvoke(f);",
+    "After": "_dsipatcher.Post(_ => f(), null);"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Creative/CreativePowerManager.cs",
+    "Reason": "All registered powers are classes; avoid an unsupported Mono gsharedvt wrapper",
+    "Before": "public void Register<T>(string nameInServerConfig) where T : ICreativePower, new()",
+    "After": "public void Register<T>(string nameInServerConfig) where T : class, ICreativePower, new()"
+  }
+]

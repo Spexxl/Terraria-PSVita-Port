@@ -23,6 +23,10 @@ make extract           # embedded resources only
 make decompile         # resources + decompilation
 make build-managed     # resources + decompilation + managed build
 make rebuild-managed   # managed build only (existing tree)
+make build-vita-managed # separate FNA/Vita managed profile
+make rebuild-vita-managed
+make test-vita-managed
+make aot-managed       # ARM objects, not a linked runtime/VPK
 
 # or direct
 dotnet run --project builder -c Release -- --help
@@ -38,6 +42,8 @@ Options:
 | `--game <folder>` | Terraria folder (default: `game/Terraria` or `TERRARIA_GAME_DIR`) |
 | `--work <folder>` | build tree (default: `work/phase1`) |
 | `--refs <folder>` | XNA/reference assemblies (default: `external/terraria-decomp/_refs`) |
+| `--vita` | apply the FNA/Vita profile (default work tree: `work/vita-managed`) |
+| `--fna <file>` | managed FNA binary (default: `external/fna/bin/Release/net472/FNA.dll`) |
 | `--extract-only` | extract embedded resources and stop |
 | `--list-resources` | extract/list resources and stop |
 | `--decompile-only` | extract + decompile, no build |
@@ -84,10 +90,20 @@ work/phase1/
   `~/.nuget/packages/microsoft.netframework.referenceassemblies.net472/1.0.3/build/.NETFramework/v4.7.2`
   (restored by the builder's `Directory.Build.props`).
 
+## FNA/Vita profile
+
+`--vita` applies checked replacements from `patches/vita-managed.json`, copies the new
+files from `overlay/vita`, replaces XNA with FNA, references the rebuilt ReLogic project,
+and checks the resulting assemblies. Reapplying the same profile is supported. A source
+patch mismatch stops the build. The XNA baseline's behavior is unchanged.
+
+See [../docs/VITA-MANAGED.md](../docs/VITA-MANAGED.md) for local prerequisites, behavior,
+tests, AOT checks and remaining platform dependencies.
+
 ## Limitations / next steps
 
-- The managed build references the **extracted original** `ReLogic.dll`. Phase 2 will
-  switch to the built/patched `ReLogic` project.
-- No FNA/XNA replacement, VitaPlatform, AOT, or VPK packaging yet.
-- The full Mono BCL and AOT pipeline are still pending.
-- `patch/overlay` application is not implemented yet; only the decompiler fix is built in.
+- The **baseline** references the extracted original ReLogic; `--vita` uses its rebuilt
+  project instead.
+- Complete BCL/dependency AOT, native launcher/link and VPK packaging remain pending.
+- The managed Vita profile still has inactive Terraria desktop/capture dependencies;
+  compilation and host checks do not establish game boot on Vita3K.

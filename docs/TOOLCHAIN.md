@@ -37,6 +37,11 @@ The reference BCL is **minimal** (8 assemblies): `mscorlib`, `System`, `System.C
 `System.Runtime.Serialization`, etc.). Obtaining/building the full Mono 6.14.1 BCL is a
 Phase 1/2 task; see `docs/PORTING-NOTES.md`.
 
+The managed Vita profile also uses the existing local FNA 26.10.0.0 binary and full
+host Mono 6.14.1 installation for compiler/host checks. These are not yet a pinned,
+matched target runtime. Paths, overrides and limits are described in
+[VITA-MANAGED.md](VITA-MANAGED.md).
+
 ## Installation
 
 ```bash

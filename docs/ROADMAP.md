@@ -29,7 +29,7 @@ is correct.
   - [x] game copy discovery/validation
   - [x] embedded-resource extraction
   - [x] decompilation of `Terraria.exe` + extracted `ReLogic.dll` with pinned ILSpy
-  - [ ] patch/overlay application (only the decompiler fix is built in so far)
+  - [x] repeatable Vita source patches + overlay application (`--vita`)
   - [x] managed build `net472`
   - [ ] asset staging
 - [x] Compile the decompiled code against XNA references on Linux (managed only):
@@ -38,8 +38,9 @@ is correct.
 - [x] Produce the first builder output (`work/phase1`, ~41 MB of source)
 - [x] List every XNA/WinForms/Steam/native import that needs a patch
 
-Phase 1 baseline is complete. The next steps are the full BCL, FNA/XNA replacement,
-`VitaPlatform`, launcher and AOT/VPK pipeline.
+Phase 1 baseline is complete. A separate FNA/Vita managed profile now compiles and
+checks the platform services; see [VITA-MANAGED.md](VITA-MANAGED.md). The complete target
+BCL, native launcher and linked AOT/VPK pipeline remain pending.
 
 ## Phase 2 — Runtime bring-up
 
@@ -48,11 +49,15 @@ Goal: FNA and Mono running on the Vita (through Vita3K) with small tests.
 - [ ] Choose the FNA version and document the commit
 - [ ] Build FNA/FNA3D/FAudio/SDL3 for ARMv7/Vita
 - [ ] Write the C launcher (heap, stack, Mono init, AOT, FS, log)
-- [ ] `VitaPlatform` + `VitaPathService`/`VitaClipboard`/`VitaWindowService`/IME
-- [ ] `VitaLaunch` (no `kernel32`) and `IsFna`/`IsXna` flags
-- [ ] Skip `StartForceLoad`/`ForceJITOnAssembly` in full AOT
-- [ ] Disable `AssetFileWatcher` on Vita
-- [ ] `SocialMode.None` + guard/stub for `SocialAPI.Friends`
+- [x] Managed `VitaPlatform` + path/clipboard/window/SDL text services
+      (native on-screen keyboard remains pending)
+- [x] `VitaLaunch` (no `kernel32`) and `IsFna`/`IsXna` flags
+- [x] Skip `StartForceLoad`/`ForceJITOnAssembly` in full AOT
+- [x] Disable `AssetFileWatcher` on Vita
+- [x] `SocialMode.None` + guard for `SocialAPI.Friends`
+- [x] Host Mono service/assembly checks and ARM relocation regression test
+- [x] Full AOT generation + ARM objects for FNA, ReLogic and Terraria
+      (complete BCL/dependency AOT and executable link remain pending)
 - [ ] Test 1: C# hello world AOT + launcher → VPK → Vita3K
 - [ ] Test 2: FNA sprite/texture + input → VPK → Vita3K
 - [ ] Test 3: FAudio/XACT + sound → VPK → Vita3K
@@ -62,12 +67,12 @@ Goal: FNA and Mono running on the Vita (through Vita3K) with small tests.
 
 Goal: reach the title screen/main menu in Vita3K.
 
-- [ ] Replace XNA references with FNA
+- [x] Replace XNA references with FNA in the separate managed Vita profile
 - [ ] Stubs for WinForms, Steamworks, RailSDK, SteelSeries, `nfd`, `user32`, `kernel32`
-- [ ] Extract and patch `ReLogic.dll`
-- [ ] Patch paths (`Main.SavePath`, assets) to `ux0:data/Terraria`
+- [x] Extract and patch `ReLogic.dll`; Terraria uses the rebuilt project
+- [x] Default storage/content paths to `ux0:data/Terraria` (runtime validation pending)
 - [ ] Validate the vanilla `.xnb` effects through FNA/MojoShader/vitaGL
-- [ ] Stub/remove `FxReader` for `.fx` resource packs
+- [x] Reject `FxReader` runtime compilation for `.fx` resource packs
 - [ ] AOT all required assemblies
 - [ ] Link the VPK with assets from the user's copy
 - [ ] Fix the initial boot crash

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <VitaWork Condition="'$(VitaWork)' == ''">$(MSBuildThisFileDirectory)../../work/vita-managed</VitaWork>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
+    <Reference Include="ReLogic" HintPath="$(VitaWork)/src/Terraria/bin/Release/net472/ReLogic.dll" />
+    <Reference Include="Terraria" HintPath="$(VitaWork)/src/Terraria/bin/Release/net472/Terraria.exe" />
+    <Reference Include="FNA" HintPath="$(VitaWork)/refs/FNA.dll" />
+  </ItemGroup>
+</Project>

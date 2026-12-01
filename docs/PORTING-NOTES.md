@@ -253,6 +253,11 @@ this project, Vita3K replaces hardware in the initial phase.
 
 ## Known gap: full Mono BCL
 
+Update: a full host Mono 6.14.1 BCL is available locally and is used as a fallback for
+the managed profile's AOT compiler checks. It is not yet a selected/validated Vita BCL;
+its mscorlib differs from the reference toolchain. See [VITA-MANAGED.md](VITA-MANAGED.md)
+for the search order and runtime limitations.
+
 The reference toolchain includes only 8 BCL assemblies (`mscorlib`, `System`,
 `System.Core`, `System.Xml`, `System.Numerics`, `System.Configuration`,
 `System.Security`, `Mono.Security`). They are enough for the hello world and for Stardew,
@@ -334,5 +339,7 @@ tile. Strategies:
 Proceed with **FNA + Mono 6.14 AOT**, using the reference toolchain as a bootstrap and
 writing our own patches/launcher. The Phase 1 baseline is complete: firmware/fonts are
 installed, the game copy is verified, the builder extracts and decompiles both assemblies,
-and the managed projects build with 0 errors on Linux. Next: the full Mono BCL, the
-FNA/Vita platform layer, the launcher and the AOT/VPK pipeline.
+and the managed projects build with 0 errors on Linux. The separate FNA/Vita profile
+now builds patched ReLogic/Terraria, supplies platform services and checks cross AOT.
+Next: validated target BCL/dependencies, removal of remaining desktop dependencies,
+the native launcher/link and the VPK pipeline. See [VITA-MANAGED.md](VITA-MANAGED.md).

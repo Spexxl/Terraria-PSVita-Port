@@ -22,6 +22,7 @@ Hardware validation comes only after the game is stable in the emulator.
 
 **Phase 0 — development environment: complete.**
 **Phase 1 baseline — extraction, decompilation and managed build: complete.**
+**Phase 2 — FNA/Vita managed profile implemented; native runtime bring-up pending.**
 
 Done:
 
@@ -45,11 +46,18 @@ Done:
 - [x] Builder decompiles `Terraria.exe` + `ReLogic.dll` (1,716 `.cs`, ~41 MB)
 - [x] Managed baseline builds on Linux: `ReLogic` 0 errors/1 warning,
       `Terraria` 0 errors/695 warnings
+- [x] Separate FNA/Vita managed build, patched ReLogic project reference, Vita services
+      and portable managed entry point (0 build errors)
+- [x] Exact, repeatable source patches + overlay; no embedded original DLLs in the
+      Vita assembly
+- [x] 25 host Mono service/assembly checks + ARM branch relocation regression test
+- [x] Full AOT and ARM objects: FNA 9,355/9,355, ReLogic 2,148/2,148,
+      Terraria 32,518/32,518 methods (native link/boot still pending)
 
 Not ready yet (later phases):
 
 - [ ] Full Mono BCL and AOT pipeline for the game assemblies
-- [ ] FNA/XNA replacement, `VitaPlatform`, launcher
+- [ ] Native launcher and matched FNA/native runtime integration
 - [ ] Game boot in Vita3K
 
 The verified copy is the Steam 1.4.5.8 build: `Terraria.exe` is 26.6 MB and embeds the
@@ -64,11 +72,18 @@ make extract           # embedded resources only
 make decompile         # resources + decompilation
 make build-managed     # resources + decompilation + managed build
 make rebuild-managed   # managed build only (existing tree)
+make build-vita-managed # separate FNA/Vita profile in work/vita-managed
+make test-vita-managed  # Vita service checks using host Mono
+make aot-managed       # full AOT + ARM objects for the three port assemblies
 ```
 
 The builder writes to `work/phase1` (Git-ignored): extracted DLLs in `deps/`, decompiled
 projects in `src/`, and the managed build in `src/Terraria/bin/Release/net472/`. It fixes
 one known ILSpy 9.1 artifact automatically. See [builder/README.md](builder/README.md).
+
+The Vita profile uses local FNA/Mono dependencies and keeps the XNA baseline separate.
+See [docs/VITA-MANAGED.md](docs/VITA-MANAGED.md) for prerequisites, implemented patches
+and the remaining native runtime work. It does not yet produce a game VPK.
 
 ## Technical target
 
@@ -263,9 +278,9 @@ inside the project and are ignored by Git. For automation, use
    (`PixelShader.xnb`, `TileShader.xnb`, `ScreenShader.xnb`) and go through FNA's XNB
    effect loader. `FxReader` only matters for `.fx` resource-pack files and can be
    stubbed. MojoShader/vitaGL compatibility still needs testing.
-4. **Embedded dependencies**: the builder extracts `ReLogic.dll`, Newtonsoft.Json,
-   Steamworks.NET and the rest from `Terraria.exe`; the next step is to use the
-   built/patched ReLogic instead of the original DLL.
+4. **Dependencies**: the Vita profile now uses the built/patched ReLogic and excludes
+   embedded original DLLs. Remaining desktop framework and social SDK dependencies
+   still need removal/adaptation before the final runtime link.
 5. **Audio**: `Content/Wave Bank.xwb` is 495 MB; it must be streamed, not loaded into RAM,
    through FAudio/XACT.
 6. **Legal**: no game binaries, assets or firmware may be published. Any release will be a
@@ -281,6 +296,7 @@ Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 - [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) — tools, versions and reinstallation
 - [docs/VITA3K.md](docs/VITA3K.md) — emulator, firmware, logs and commands
 - [docs/PORTING-NOTES.md](docs/PORTING-NOTES.md) — source analysis and risks
+- [docs/VITA-MANAGED.md](docs/VITA-MANAGED.md) — FNA/Vita managed build and AOT checks
 - [docs/RESEARCH.md](docs/RESEARCH.md) — links and reference projects
 
 ## References

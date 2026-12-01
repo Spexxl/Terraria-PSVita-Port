@@ -1,0 +1,96 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Microsoft.Xna.Framework.Input;
+using ReLogic.Localization.IME;
+using ReLogic.OS;
+using Terraria.Utilities;
+
+internal static class Program
+{
+    private static int _checks;
+
+    private static void Check(bool condition, string description)
+    {
+        if (!condition)
+            throw new Exception(description);
+        _checks++;
+    }
+
+    private static void Main()
+    {
+        Check(Platform.Current.Type == PlatformType.Vita, "Vita platform selected");
+        Check(!Platform.IsWindows && !Platform.IsLinux && !Platform.IsOSX, "No desktop platform selected");
+        var paths = Platform.Get<IPathService>();
+        Check(paths.GetStoragePath() == "ux0:data", "Storage root");
+        Check(paths.GetStoragePath("Terraria") == "ux0:data/Terraria", "No duplicated Terraria path");
+
+        // The runner sets a temporary working directory, so Vita paths are harmless
+        // relative filenames on the Linux host. Exercise preservation and collisions.
+        Directory.CreateDirectory("files");
+        File.WriteAllText("files/player.plr", "first save");
+        paths.MoveToRecycleBin("files/player.plr");
+        File.WriteAllText("files/player.plr", "second save");
+        paths.MoveToRecycleBin("files/player.plr");
+        string trash = "ux0:data/Terraria/Trash";
+        Check(!File.Exists("files/player.plr"), "Moved the original save");
+        Check(Directory.GetFiles(trash).Select(File.ReadAllText).OrderBy(s => s)
+            .SequenceEqual(new[] { "first save", "second save" }), "Recycle preserves both saves");
+        Directory.CreateDirectory("files/world");
+        File.WriteAllText("files/world/world.wld", "world save");
+        paths.MoveToRecycleBin("files/world");
+        Check(Directory.GetDirectories(trash).Length == 1 && !Directory.Exists("files/world"), "Recycle supports directories");
+        paths.MoveToRecycleBin("files/missing");
+
+        var clipboard = Platform.Get<IClipboard>();
+        clipboard.Value = "a\r\nb";
+        Check(clipboard.Value == "ab" && clipboard.MultiLineValue == "a\r\nb", "Clipboard line handling");
+        clipboard.Value = null;
+        Check(clipboard.Value == "", "Clipboard accepts null");
+        var windows = Platform.Get<IWindowService>();
+        Check(!windows.IsSizeable(null) && windows.GetScaling() == 1f, "Fixed console window services");
+
+        Platform.Current.InitializeClientServices(IntPtr.Zero);
+        var firstIme = Platform.Get<IImeService>();
+        var textEvent = typeof(TextInputEXT).GetField("TextInput", BindingFlags.Static | BindingFlags.NonPublic);
+        int subscriptions = ((Delegate)textEvent.GetValue(null)).GetInvocationList().Length;
+        Platform.Current.InitializeClientServices(IntPtr.Zero);
+        Check(!ReferenceEquals(firstIme, Platform.Get<IImeService>()), "IME can be recreated");
+        Check(((Delegate)textEvent.GetValue(null)).GetInvocationList().Length == subscriptions,
+            "IME recreation does not leak text input handlers");
+
+        Check(Terraria.Program.IsFna && !Terraria.Program.IsXna, "Game selects FNA");
+        Terraria.Program.StartForceLoad();
+        Check(Terraria.Program.LoadedEverything, "AOT preload completes without JIT or engine initialization");
+        var game = typeof(Terraria.VitaLaunch).Assembly;
+        Check(game.EntryPoint.DeclaringType == typeof(Terraria.VitaLaunch), "Portable game entry point");
+        Check(!game.GetManifestResourceNames().Any(n => n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)),
+            "No embedded original ReLogic or dependencies");
+        foreach (Assembly assembly in new[] { game, typeof(Platform).Assembly })
+        {
+            var references = assembly.GetReferencedAssemblies().Select(n => n.Name).ToArray();
+            Check(references.Contains("FNA") && !references.Any(n => n.StartsWith("Microsoft.Xna.Framework")),
+                "No XNA assembly references: " + assembly.GetName().Name);
+            Check(!references.Contains("WindowsBase"), "No WPF dependency: " + assembly.GetName().Name);
+        }
+        Check(!typeof(Platform).Assembly.GetReferencedAssemblies().Any(n =>
+            n.Name == "System.Windows.Forms" || n.Name == "System.Drawing"), "ReLogic has no Forms/Drawing dependency");
+        Check(!typeof(Platform).Assembly.GetTypes().Any(t => t.Namespace == "ReLogic.OS.Windows"),
+            "Windows platform implementation excluded");
+        Check(MessageBox.Show("test", "Vita test", MessageBoxButtons.YesNo) != DialogResult.Yes,
+            "Log-only dialog does not accept a question");
+        try
+        {
+            new Terraria.Testing.FxReader(null).FromStream<object>(Stream.Null);
+            throw new Exception("Runtime .fx compilation must be rejected");
+        }
+        catch (PlatformNotSupportedException)
+        {
+            _checks++;
+        }
+        Platform.Current.Dispose();
+        Check(textEvent.GetValue(null) == null, "Platform disposal detaches IME event");
+        Console.WriteLine("Vita managed checks passed: " + _checks);
+    }
+}

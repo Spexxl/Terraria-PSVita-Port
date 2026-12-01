@@ -54,11 +54,14 @@ internal static class Program
         Console.WriteLine("==> Game folder: " + gameDir);
         ValidateGame(exe, options.Force);
 
-        string work = Path.GetFullPath(options.WorkDir ?? Path.Combine(root, "work", "phase1"), root);
+        string work = Path.GetFullPath(options.WorkDir ?? Path.Combine(root, "work",
+            options.Vita ? "vita-managed" : "phase1"), root);
         string depsDir = Path.Combine(work, "deps");
         string srcDir = Path.Combine(work, "src");
         string refsDir = Path.GetFullPath(options.RefsDir ??
             Path.Combine(root, "external", "terraria-decomp", "_refs"), root);
+        if (!options.Vita && File.Exists(Path.Combine(srcDir, ".vita-profile")))
+            throw new BuildException("this tree uses the Vita profile; pass --vita or use a fresh --work directory");
 
         if (options.BuildOnly)
         {
@@ -68,7 +71,11 @@ internal static class Program
                     " (run without --build-only first)");
             ApplyDecompilerFixes(srcDir);
             PrepareManagedBuild(srcDir);
+            if (options.Vita)
+                VitaProfile.Prepare(root, srcDir, options.FnaPath);
             int result = BuildManaged(srcDir);
+            if (result == 0 && options.Vita)
+                VitaProfile.Verify(srcDir);
             if (result == 0)
                 Console.WriteLine("==> Managed build succeeded");
             return result;
@@ -132,6 +139,8 @@ internal static class Program
 
         ApplyDecompilerFixes(srcDir);
         PrepareManagedBuild(srcDir);
+        if (options.Vita)
+            VitaProfile.Prepare(root, srcDir, options.FnaPath);
         Console.WriteLine("==> Decompiled sources: " + srcDir);
 
         if (options.ManagedOnly && !options.DecompileOnly)
@@ -139,6 +148,8 @@ internal static class Program
             int build = BuildManaged(srcDir);
             if (build != 0)
                 return build;
+            if (options.Vita)
+                VitaProfile.Verify(srcDir);
             Console.WriteLine("==> Managed build succeeded");
         }
         return 0;
@@ -448,6 +459,8 @@ internal static class Program
         public string GameDir { get; private set; }
         public string WorkDir { get; private set; }
         public string RefsDir { get; private set; }
+        public string FnaPath { get; private set; }
+        public bool Vita { get; private set; }
         public bool DecompileOnly { get; private set; }
         public bool ManagedOnly { get; private set; }
         public bool BuildOnly { get; private set; }
@@ -466,6 +479,8 @@ internal static class Program
                     case "--game": o.GameDir = Next(args, ref i); break;
                     case "--work": o.WorkDir = Next(args, ref i); break;
                     case "--refs": o.RefsDir = Next(args, ref i); break;
+                    case "--fna": o.FnaPath = Next(args, ref i); break;
+                    case "--vita": o.Vita = true; break;
                     case "--decompile-only": o.DecompileOnly = true; break;
                     case "--managed-only": o.ManagedOnly = true; break;
                     case "--build-only": o.BuildOnly = true; break;
@@ -496,8 +511,10 @@ internal static class Program
 @"Usage: dotnet run --project builder -c Release -- [options]
 
   --game <folder>     Terraria folder (default: game/Terraria or TERRARIA_GAME_DIR)
-  --work <folder>     build tree (default: work/phase1)
+  --work <folder>     build tree (default: work/phase1, or work/vita-managed with --vita)
   --refs <folder>     reference assemblies (default: external/terraria-decomp/_refs)
+  --vita              apply FNA/Vita patches and overlay (managed bring-up only)
+  --fna <file>        FNA.dll (default: external/fna/bin/Release/net472/FNA.dll)
   --extract-only      extract embedded resources and stop
   --list-resources    list/extract embedded resources and stop
   --decompile-only    extract and decompile, no build

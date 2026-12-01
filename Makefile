@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed clean
+.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed clean
 
 help:
 	@printf '%s\n' \
@@ -15,6 +15,10 @@ help:
 	  '  make decompile         extract + decompile Terraria and ReLogic' \
 	  '  make build-managed     extract + decompile + managed build' \
 	  '  make rebuild-managed   managed build only (existing decompiled tree)' \
+	  '  make build-vita-managed    extract + decompile + apply FNA/Vita profile + build' \
+	  '  make rebuild-vita-managed  reapply FNA/Vita profile and build existing tree' \
+	  '  make test-vita-managed     check Vita services using host Mono (after build)' \
+	  '  make aot-managed           full AOT + ARM objects for FNA/ReLogic/Terraria' \
 	  '  make fetch-reference   clone the decompiled reference source' \
 	  '  make fetch-toolchain   download the Mono/FNA reference toolchain (Stardew)' \
 	  '  make fetch-firmware    download official PS Vita firmware + fonts' \
@@ -52,6 +56,18 @@ build-managed:
 
 rebuild-managed:
 	@source tools/env.sh && dotnet run --project builder -c Release -- --build-only
+
+build-vita-managed:
+	@source tools/env.sh && dotnet run --project builder -c Release -- --vita --managed-only $(ARGS)
+
+rebuild-vita-managed:
+	@source tools/env.sh && dotnet run --project builder -c Release -- --vita --build-only $(ARGS)
+
+test-vita-managed:
+	bash tests/vita-managed/run.sh
+
+aot-managed:
+	bash tools/aot-managed.sh
 
 fetch-reference:
 	bash tools/fetch-reference.sh
