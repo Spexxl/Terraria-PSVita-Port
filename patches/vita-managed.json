@@ -316,9 +316,9 @@
   },
   {
     "File": "ReLogic/ReLogic.Content.Readers/XnbReader.cs",
-    "Reason": "Stream-decode DynamicSpriteFont XNBs on Vita without allocating full decompressed buffers",
+    "Reason": "Stream-decode Vita fonts and supported textures without full XNB buffers",
     "Before": "\tpublic T FromStream<T>(Stream stream) where T : class\n\t{",
-    "After": "\tpublic T FromStream<T>(Stream stream) where T : class\n\t{\n\t\tif (typeof(T) == typeof(ReLogic.Graphics.DynamicSpriteFont))\n\t\t{\n\t\t\treturn VitaFontReader.Read(stream, _services) as T;\n\t\t}"
+    "After": "\tpublic T FromStream<T>(Stream stream) where T : class\n\t{\n\t\tif (typeof(T) == typeof(ReLogic.Graphics.DynamicSpriteFont))\n\t\t{\n\t\t\treturn VitaFontReader.Read(stream, _services) as T;\n\t\t}\n\t\tif (typeof(T) == typeof(Microsoft.Xna.Framework.Graphics.Texture2D) && VitaTextureReader.TryRead(stream, _services, out var texture))\n\t\t{\n\t\t\treturn texture as T;\n\t\t}"
   },
   {
     "File": "Terraria/Terraria/Main.cs",
@@ -501,12 +501,6 @@
     "After": "\t\t\tConsole.WriteLine(\"Vita: world generation loading configuration\");\n\t\t\tGenVars.configuration = WorldGenConfiguration.FromEmbeddedPath(\"Terraria.GameContent.WorldBuilding.Configuration.json\");\n\t\t\tHooks.ProcessWorldGenConfig(ref GenVars.configuration);\n\t\t\t_generator = new WorldGenerator(Main.ActiveWorldFileData.Seed, GenVars.configuration, customProgressObject, customController);\n\t\t\tConsole.WriteLine(\"Vita: world generation clearing world\");\n\t\t\tclearWorld();\n\t\t\tConsole.WriteLine(\"Vita: world generation resetting state\");\n\t\t\tReset();\n\t\t\tAddPasses();\n\t\t\tDisablePassesForSpecialSeeds(_generator._passes);\n\t\t\tConsole.WriteLine(\"Vita: world generation running passes\");\n\t\t\tflag = _generator.GenerateWorld();\n\t\t\tFinish();\n\t\t\treturn flag;\n\t\t}\n\t\tcatch (Exception error)\n\t\t{\n\t\t\tConsole.Error.WriteLine(\"Vita: world generation failed: \" + error);\n\t\t\tthrow;\n\t\t}\n\t\tfinally"
   },
   {
-    "File": "Terraria/Terraria/WorldGen.cs",
-    "Reason": "Log progress and managed memory while allocating the world tiles",
-    "Before": "\t\t\tfor (int l = 0; l < Main.maxTilesX; l++)\n\t\t\t{\n\t\t\t\tfloat num2 = (float)l / (float)Main.maxTilesX;",
-    "After": "\t\t\tfor (int l = 0; l < Main.maxTilesX; l++)\n\t\t\t{\n\t\t\t\tif (l % 200 == 0) Console.WriteLine(\"Vita: clear tiles column \" + l + \" managed bytes \" + GC.GetTotalMemory(false));\n\t\t\t\tfloat num2 = (float)l / (float)Main.maxTilesX;"
-  },
-  {
     "File": "Terraria/Terraria/Main.cs",
     "Reason": "Record the first completed menu draws in the emulator diagnostic log",
     "Before": "\t\t\tDrawMenu(gameTime);\n\t\t\tPostDrawMenu(screenSizeCache, screenSizeCacheAfterScaling);",
@@ -607,5 +601,129 @@
     "Reason": "Initialize deferred recipes before loading a playable world",
     "Before": "\tpublic static void playWorld()\n\t{\n\t\tThreadPool.QueueUserWorkItem(playWorldCallBack, 1);",
     "After": "\tpublic static void playWorld()\n\t{\n\t\tVitaLaunch.InitializeWorldRecipes();\n\t\tThreadPool.QueueUserWorkItem(playWorldCallBack, 1);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Capture/CaptureCamera.cs",
+    "Reason": "Disable desktop capture on Vita before allocating four 2048-pixel render targets",
+    "Before": "\t\t_spriteBatch = new SpriteBatch(graphics);\n\t\ttry",
+    "After": "\t\t_spriteBatch = new SpriteBatch(graphics);\n\t\tif (VitaLaunch.SkipDesktopPreload)\n\t\t{\n\t\t\tMain.CaptureModeDisabled = true;\n\t\t\treturn;\n\t\t}\n\t\ttry"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Capture/CaptureCamera.cs",
+    "Reason": "Allow disposal when Vita capture targets were never allocated",
+    "Before": "\t\t_frameBuffer.Dispose();\n\t\t_filterFrameBuffer1.Dispose();\n\t\t_filterFrameBuffer2.Dispose();\n\t\t_waterTarget.Dispose();",
+    "After": "\t\t_frameBuffer?.Dispose();\n\t\t_filterFrameBuffer1?.Dispose();\n\t\t_filterFrameBuffer2?.Dispose();\n\t\t_waterTarget?.Dispose();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Draw the world entry fade using the shared pixel instead of the skipped desktop splash",
+    "Before": "spriteBatch.Draw(TextureAssets.SplashTexture16x9.Value, new Microsoft.Xna.Framework.Rectangle(0, 0, screenWidth, screenHeight), new Microsoft.Xna.Framework.Color(0, 0, 0, num24));",
+    "After": "spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Microsoft.Xna.Framework.Rectangle(0, 0, screenWidth, screenHeight), new Microsoft.Xna.Framework.Color(0, 0, 0, num24));"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip allocating scene render targets when Vita draws directly to the screen",
+    "Before": "\tprotected void EnsureRenderTargetContent()\n\t{",
+    "After": "\tprotected void EnsureRenderTargetContent()\n\t{\n\t\tif (gameMenu || Lighting.UpdateEveryFrame)\n\t\t{\n\t\t\treturn;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Tile.cs",
+    "Reason": "Represent tiles as writable handles to dense Vita world cells",
+    "Before": "public class Tile\n{\n\tpublic ushort type;\n\n\tpublic ushort wall;\n\n\tpublic byte liquid;\n\n\tpublic ushort sTileHeader;\n\n\tpublic byte bTileHeader;\n\n\tpublic byte bTileHeader2;\n\n\tpublic byte bTileHeader3;\n\n\tpublic short frameX;\n\n\tpublic short frameY;\n",
+    "After": "public readonly struct Tile\n{\n\tprivate readonly VitaTileGrid.Cell[] _cells;\n\tprivate readonly int _index;\n\n\tinternal Tile(VitaTileGrid.Cell[] cells, int index)\n\t{\n\t\t_cells = cells;\n\t\t_index = index;\n\t}\n\n\tinternal object SyncRoot => _cells;\n\n\tprivate ref VitaTileGrid.Cell Data => ref _cells[_index];\n\n\tpublic ref ushort type => ref Data.Type;\n\tpublic ref ushort wall => ref Data.Wall;\n\tpublic ref byte liquid => ref Data.Liquid;\n\tpublic ref ushort sTileHeader => ref Data.Header;\n\tpublic ref byte bTileHeader => ref Data.Header1;\n\tpublic ref byte bTileHeader2 => ref Data.Header2;\n\tpublic ref byte bTileHeader3 => ref Data.Header3;\n\tpublic ref short frameX => ref Data.FrameX;\n\tpublic ref short frameY => ref Data.FrameY;\n\n\t// Retain empty entries and null checks in the original game source.\n\tpublic sealed class NullTile\n\t{\n\t\tprivate NullTile() { }\n\t}\n\n\tpublic static implicit operator Tile(NullTile _) => default;\n\n\tpublic static bool operator ==(Tile a, Tile b) => a._cells == b._cells && a._index == b._index;\n\tpublic static bool operator !=(Tile a, Tile b) => !(a == b);\n\tpublic override bool Equals(object obj) => obj is Tile other && this == other;\n\tpublic override int GetHashCode() => (_cells?.GetHashCode() ?? 0) ^ _index;\n"
+  },
+  {
+    "File": "Terraria/Terraria/Tile.cs",
+    "Reason": "Give standalone tiles and clones their own cell",
+    "Before": "\tpublic Tile()\n\t{\n\t\ttype = 0;\n\t\twall = 0;\n\t\tliquid = 0;\n\t\tsTileHeader = 0;\n\t\tbTileHeader = 0;\n\t\tbTileHeader2 = 0;\n\t\tbTileHeader3 = 0;\n\t\tframeX = 0;\n\t\tframeY = 0;\n\t}\n\n\tpublic object Clone()\n\t{\n\t\treturn MemberwiseClone();\n\t}\n",
+    "After": "\tpublic Tile() : this(new VitaTileGrid.Cell[1], 0)\n\t{\n\t}\n\n\tpublic object Clone()\n\t{\n\t\treturn new Tile(new[] { Data }, 0);\n\t}\n"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Store world tiles in compact columns",
+    "Before": "public static Tile[,] tile = new Tile[maxTilesX, maxTilesY];",
+    "After": "public static VitaTileGrid tile = new VitaTileGrid(maxTilesX, maxTilesY);"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Biomes.CaveHouse/HouseBuilder.cs",
+    "Reason": "Use the Vita tile grid without allocating a second tile array",
+    "Before": "Tile[,] _tiles",
+    "After": "VitaTileGrid _tiles"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/WallDrawing.cs",
+    "Reason": "Use the Vita tile grid without allocating a second tile array",
+    "Before": "Tile[,] _tileArray",
+    "After": "VitaTileGrid _tileArray"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Liquid/LiquidRenderer.cs",
+    "Reason": "Use the Vita tile grid without allocating a second tile array",
+    "Before": "Tile[,] Tiles",
+    "After": "VitaTileGrid Tiles"
+  },
+  {
+    "File": "Terraria/Terraria.Testing/StateSnapshot.cs",
+    "Reason": "Use the Vita tile grid without allocating a second tile array",
+    "Before": "Tile[,] tile",
+    "After": "VitaTileGrid tile",
+    "Count": 2
+  },
+  {
+    "File": "Terraria/Terraria.Utilities/TileSnapshot.cs",
+    "Reason": "Use the Vita tile grid without allocating a second tile array",
+    "Before": "Tile[,] tile",
+    "After": "VitaTileGrid tile",
+    "Count": 3
+  },
+  {
+    "File": "Terraria/Terraria.WorldBuilding/GenBase.cs",
+    "Reason": "Use the Vita tile grid without allocating a second tile array",
+    "Before": "Tile[,] _tiles",
+    "After": "VitaTileGrid _tiles"
+  },
+  {
+    "File": "Terraria/Terraria.WorldBuilding/WorldGenerator.cs",
+    "Reason": "Use the Vita tile grid without allocating a second tile array",
+    "Before": "Tile[,] tile",
+    "After": "VitaTileGrid tile"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Clear or populate whole columns without constructing one Tile per block",
+    "Before": "\t\tif (Main.netMode == 1 || lastMaxTilesX > Main.maxTilesX || lastMaxTilesY > Main.maxTilesY)\n\t\t{\n\t\t\tfor (int j = 0; j < lastMaxTilesX; j++)\n\t\t\t{\n\t\t\t\tfloat num = (float)j / (float)lastMaxTilesX;\n\t\t\t\tMain.statusText = Lang.gen[46].Value + \" \" + (int)(num * 100f + 1f) + \"%\";\n\t\t\t\tfor (int k = 0; k < lastMaxTilesY; k++)\n\t\t\t\t{\n\t\t\t\t\tMain.tile[j, k] = null;\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tlastMaxTilesX = Main.maxTilesX;\n\t\tlastMaxTilesY = Main.maxTilesY;\n\t\tif (Main.netMode != 2)\n\t\t{\n\t\t\tMain.sectionManager = new WorldSections(Main.maxTilesX / 200, Main.maxTilesY / 150);\n\t\t}\n\t\tif (Main.netMode != 1)\n\t\t{\n\t\t\tfor (int l = 0; l < Main.maxTilesX; l++)\n\t\t\t{\n\t\t\t\tfloat num2 = (float)l / (float)Main.maxTilesX;\n\t\t\t\tMain.statusText = Lang.gen[47].Value + \" \" + (int)(num2 * 100f + 1f) + \"%\";\n\t\t\t\tfor (int m = 0; m < Main.maxTilesY; m++)\n\t\t\t\t{\n\t\t\t\t\tif (Main.tile[l, m] == null)\n\t\t\t\t\t{\n\t\t\t\t\t\tMain.tile[l, m] = new Tile();\n\t\t\t\t\t}\n\t\t\t\t\telse\n\t\t\t\t\t{\n\t\t\t\t\t\tMain.tile[l, m].ClearEverything();\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}",
+    "After": "\t\tMain.statusText = Lang.gen[47].Value;\n\t\tMain.tile.Reset(Main.maxTilesX, Main.maxTilesY, populate: Main.netMode != 1);\n\t\tlastMaxTilesX = Main.maxTilesX;\n\t\tlastMaxTilesY = Main.maxTilesY;\n\t\tif (Main.netMode != 2)\n\t\t{\n\t\t\tMain.sectionManager = new WorldSections(Main.maxTilesX / 200, Main.maxTilesY / 150);\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/MessageBuffer.cs",
+    "Reason": "Lock the backing tile column during incoming liquid updates",
+    "Before": "lock (Main.tile[num3, num4])",
+    "After": "lock (Main.tile[num3, num4].SyncRoot)"
+  },
+  {
+    "File": "Terraria/Terraria/Player.cs",
+    "Reason": "Handle an absent Vita tile at the player floor",
+    "Before": "return ((int?)GetFloorTile(x, y)?.type) ?? (-1);",
+    "After": "Tile floor = GetFloorTile(x, y);\n\t\treturn floor == null ? -1 : floor.type;"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Handle absent neighboring tiles in branch framing",
+    "Before": "tile2?.frameY ?? (-1)",
+    "After": "tile2 == null ? -1 : tile2.frameY",
+    "Count": 2
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Handle absent neighboring tiles in branch framing",
+    "Before": "tile?.frameY ?? (-1)",
+    "After": "tile == null ? -1 : tile.frameY",
+    "Count": 2
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Log the original world load exception before retrying a backup",
+    "Before": "\t\t\t\tLastThrownLoadException = lastThrownLoadException;",
+    "After": "\t\t\t\tConsole.Error.WriteLine(\"Vita: world load failed: \" + lastThrownLoadException);\n\t\t\t\tLastThrownLoadException = lastThrownLoadException;"
   }
 ]

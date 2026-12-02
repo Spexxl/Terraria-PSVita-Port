@@ -73,6 +73,25 @@ internal static class Program
         Check(resources.Contains("Terraria.Localization.Content.en-US.json") &&
             resources.Contains("Terraria.Localization.Content.pt-BR.json"),
             "Main localization files are embedded in Terraria");
+        var grid = new Terraria.VitaTileGrid(4, 3);
+        Check(grid[1, 1] == null, "An unpopulated world cell is absent");
+        grid.Reset(4, 3, populate: true);
+        var tile = grid[1, 1];
+        tile.type = 2;
+        tile.frameX = 18;
+        grid[1, 1].active(true);
+        Check(grid[1, 1].type == 2 && tile.active(), "Tile handles write the same world cell");
+        var clone = (Terraria.Tile)tile.Clone();
+        clone.frameX = 36;
+        Check(tile.frameX == 18, "Cloned tile owns independent data");
+        grid[2, 1] = tile;
+        grid[2, 1].wall = 7;
+        Check(tile.wall == 7, "Grid assignment retains tile identity");
+        grid[2, 1] = null;
+        Check(grid[2, 1] == null && tile.wall == 7, "Removing an alias preserves the original tile");
+        grid.Reset(3, 2, populate: true);
+        Check(grid[1, 1].type == 0 && grid[3, 2] == null, "Reset clears old world data and dimensions");
+
         var map = new WorldMap(100, 100);
         Check(!map.IsRevealed(50, 50) && !map.UpdateType(50, 50),
             "An unallocated minimap column behaves like an empty column");

@@ -1,5 +1,4 @@
 #include "mono-api.h"
-#include <semaphore.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,17 +15,10 @@
 #define DATA "ux0:data/Terraria"
 #define MANAGED DATA "/managed"
 /* The bootstrap Mono backs ordinary GC allocations with newlib memalign. */
-unsigned int _newlib_heap_size_user = 320 * 1024 * 1024;
+unsigned int _newlib_heap_size_user = 304 * 1024 * 1024;
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 static SceUID log_fd = -1;
 
-/* VitaSDK's pthread sem_post also signals the kernel when no thread is
- * waiting. That token survives a fast userspace wait and can incorrectly
- * satisfy a later Mono GC handshake. The multi-post path only wakes waiters. */
-int __wrap_sem_post(sem_t *sem)
-{
-    return sem_post_multiple(sem, 1);
-}
 #ifdef TERRARIA_GRAPHICS
 #include <SDL3/SDL.h>
 #include <vitaGL.h>
@@ -44,6 +36,29 @@ static void output(const char *message)
     if (log_fd >= 0) sceIoWrite(log_fd, message, strlen(message));
 }
 
+SceUID __real_sceKernelAllocMemBlock(const char *, SceKernelMemBlockType, SceSize, SceKernelAllocMemBlockOpt *);
+SceUID __real_sceKernelAllocMemBlockForVM(const char *, SceSize);
+static void record_mem_failure(const char *name, SceSize size, unsigned int type, SceUID result)
+{
+    SceKernelFreeMemorySizeInfo info = { .size = sizeof(info) };
+    sceKernelGetFreeMemorySize(&info);
+    char line[220];
+    snprintf(line, sizeof(line), "ALLOC FAILED %s type=%x size=%u err=%x user=%u cdram=%u phycont=%u\n",
+             name, type, size, result, info.size_user, info.size_cdram, info.size_phycont);
+    output(line);
+}
+SceUID __wrap_sceKernelAllocMemBlock(const char *name, SceKernelMemBlockType type, SceSize size, SceKernelAllocMemBlockOpt *opt)
+{
+    SceUID result = __real_sceKernelAllocMemBlock(name, type, size, opt);
+    if (result < 0) record_mem_failure(name, size, type, result);
+    return result;
+}
+SceUID __wrap_sceKernelAllocMemBlockForVM(const char *name, SceSize size)
+{
+    SceUID result = __real_sceKernelAllocMemBlockForVM(name, size);
+    if (result < 0) record_mem_failure(name, size, 0, result);
+    return result;
+}
 static int launch_probe(void)
 {
     FILE *selection = fopen(DATA "/launch.txt", "r");
@@ -267,6 +282,7 @@ int main(void)
     vita_native_install();
 #ifdef TERRARIA_GRAPHICS
     trace_graphics = access(DATA "/trace-graphics", F_OK) == 0;
+    SDL_SetHint("FNA3D_VITAGL_RAM_POOL_MB", "8");
     vita_sdl_base_path = DATA "/";
     vita_native_register_library("SDL3", vita_sdl3_symbols);
     vita_native_register_library("FNA3D", vita_fna3d_symbols);

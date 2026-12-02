@@ -12,7 +12,7 @@ namespace ReLogic.Content.Readers;
 
 internal static class VitaFontReader
 {
-	private sealed class StreamingLzxStream : Stream
+	internal sealed class StreamingLzxStream : Stream
 	{
 		private static readonly ConstructorInfo LzxCtor;
 		private static readonly MethodInfo LzxDecompressMethod;
@@ -344,7 +344,7 @@ internal static class VitaFontReader
 		return list;
 	}
 
-	private static int Read7BitEncodedInt(BinaryReader reader)
+	internal static int Read7BitEncodedInt(BinaryReader reader)
 	{
 		int value = 0;
 		int shift = 0;
@@ -360,7 +360,7 @@ internal static class VitaFontReader
 		}
 	}
 
-	private static void ReadExact(Stream stream, byte[] buffer, int offset, int count)
+	internal static void ReadExact(Stream stream, byte[] buffer, int offset, int count)
 	{
 		int read = 0;
 		while (read < count)

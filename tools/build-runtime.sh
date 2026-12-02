@@ -28,9 +28,9 @@ for module in KernelThreadMgr KernelModulemgr KernelProcessmgr KernelSysmem Iofi
     if [ -f "$VITASDK/arm-vita-eabi/lib/libSce${module}_stub.a" ]; then STUBS+=("-lSce${module}_stub"); fi
 done
 arm-vita-eabi-gcc -O2 -g -Wall -Wextra -Wl,-q -Wl,-Map,"$OUT/launcher.map" \
-    -o "$OUT/launcher.elf" "$ROOT/launcher/main.c" \
+    -o "$OUT/launcher.elf" "$ROOT/launcher/main.c" "$ROOT/launcher/semaphore.c" \
     -L"$TC/lib" "${WRAPS[@]}" \
-    -Wl,--wrap=sem_post \
+    -Wl,--wrap=sem_init,--wrap=sem_destroy,--wrap=sem_post,--wrap=sem_post_multiple,--wrap=sem_wait,--wrap=sem_trywait,--wrap=sem_timedwait -Wl,--wrap=sceKernelAllocMemBlock -Wl,--wrap=sceKernelAllocMemBlockForVM \
     -Wl,--start-group -lmonosgen-2.0 -lvitanative -lvitashim -lpthread -lm -lz \
     "${GRAPHICS[@]}" "${STUBS[@]}" -Wl,--end-group
 vita-elf-create "$OUT/launcher.elf" "$OUT/launcher.velf"

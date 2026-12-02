@@ -171,12 +171,18 @@ managed references still compile, although their startup paths are disabled. Rem
 adapt these before final dependency selection. No cross-compiled BCL or dependency
 objects are linked by `make aot-managed`.
 
-The launcher still needs game-wide AOT, an audio and world-load pass, and validation on
-PS Vita hardware. The current startup profile defers recipe and shop setup and uses
-a reduced world grid during boot. World loading and multiplayer need their own checks.
-A 4200×1200 test world was generated and saved in Vita3K with seed 851974277.
-The runtime uses on-demand minimap columns, a larger newlib heap and corrected
-semaphore signaling to get through generation. New local worlds are streamed to a
-temporary file and validated before publication. A separate test with an existing
-player displayed the generated world in the world-selection menu. Loading it into
-gameplay, hardware memory limits and world sizes beyond small remain unverified.
+The launcher still needs game-wide AOT, audio, multiplayer checks and validation
+on PS Vita hardware. The Vita profile defers recipe and shop setup and disables
+the desktop screenshot capture mode.
+
+Vita3K 4487-900a3ea2 generated and saved a 4200×1200 world with seed 851974277.
+The port now loads that world from Single Player through the player and world
+selection menus and accepts gamepad movement. The verified settings use Trippy
+lighting with backgrounds and the minimap disabled.
+World sizes beyond small and other graphics settings have yet to be verified.
+
+The tile grid stores compact cells in batches, keeping writable tile references
+without allocating one object per tile. Texture uploads and local world files are
+streamed to limit temporary allocations. The launcher reserves 304 MiB for its
+newlib heap and 8 MiB of main RAM for vitaGL, leaving room for Mono JIT blocks.
+World generation still streams and validates the save before making it available.
