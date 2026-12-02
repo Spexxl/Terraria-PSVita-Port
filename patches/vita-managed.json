@@ -523,5 +523,77 @@
     "Reason": "Avoid allocating 254 unused multiplayer Player instances (~35-50 MiB of Items/arrays) at boot on Vita; share the inactive dummy slot player[255] until multiplayer allocates them",
     "Before": "\t\tfor (int m = 0; m < 256; m++)\n\t\t{\n\t\t\tplayer[m] = new Player();\n\t\t\tplayer[m].whoAmI = m;\n\t\t}",
     "After": "\t\tplayer[0] = new Player();\n\t\tplayer[0].whoAmI = 0;\n\t\tplayer[255] = new Player();\n\t\tplayer[255].whoAmI = 255;\n\t\tfor (int m = 1; m < 255; m++)\n\t\t{\n\t\t\tplayer[m] = player[255];\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Allocate exploration map columns on demand on Vita",
+    "Before": "private MapTile[,] _tiles;",
+    "After": "private readonly VitaMapTiles _tiles;"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Use sparse exploration map storage",
+    "Before": "_tiles = new MapTile[MaxWidth, MaxHeight];",
+    "After": "_tiles = new VitaMapTiles(MaxWidth, MaxHeight);"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Only consume updates on allocated map columns",
+    "Before": "_tiles[x, y].IsChanged = false;",
+    "After": "MapTile[] column = _tiles.GetColumn(x, y);\n\t\tif (column != null)\n\t\t{\n\t\t\tcolumn[y].IsChanged = false;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Do not allocate exploration storage for type updates on empty columns",
+    "Before": "return UpdateType(x, y, ref _tiles[x, y]);",
+    "After": "MapTile[] column = _tiles.GetColumn(x, y);\n\t\treturn column != null && UpdateType(x, y, ref column[y]);"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Do not allocate exploration storage for queued updates on empty columns",
+    "Before": "return QueueUpdate(ref _tiles[x, y]);",
+    "After": "MapTile[] column = _tiles.GetColumn(x, y);\n\t\treturn column != null && QueueUpdate(ref column[y]);"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Release exploration columns when clearing a world map",
+    "Before": "\t\tfor (int i = 0; i < MaxWidth; i++)\n\t\t{\n\t\t\tfor (int j = 0; j < MaxHeight; j++)\n\t\t\t{\n\t\t\t\t_tiles[i, j].Clear();\n\t\t\t}\n\t\t}",
+    "After": "\t\t_tiles.Clear();"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Clear map edge cells without allocating new columns",
+    "Before": "_tiles[i, j].Clear();",
+    "After": "_tiles[i, j] = default;"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Clear map edge cells without allocating new columns",
+    "Before": "_tiles[k, l].Clear();",
+    "After": "_tiles[k, l] = default;"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Clear map edge cells without allocating new columns",
+    "Before": "_tiles[m, n].Clear();",
+    "After": "_tiles[m, n] = default;"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Clear map edge cells without allocating new columns",
+    "Before": "_tiles[num, num2].Clear();",
+    "After": "_tiles[num, num2] = default;"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Stream new local worlds to disk to avoid temporary save buffers",
+    "Before": "\t\tnew Stopwatch().Start();\n\t\tint num;\n\t\tbyte[] array;",
+    "After": "\t\tif (!useCloudSaving && !File.Exists(Main.worldPathName))\n\t\t{\n\t\t\tVitaWorldSave.WriteNewWorld(Main.worldPathName);\n\t\t\treturn;\n\t\t}\n\t\tnew Stopwatch().Start();\n\t\tint num;\n\t\tbyte[] array;"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Return to world selection and log failures from the world creation worker",
+    "Before": "\t\tbool flag = GenerateWorld(customProgressObject, customGenController);\n\t\tif (flag)\n\t\t{\n\t\t\tWorldFile.SaveNewWorld();\n\t\t}\n\t\tif (Main.menuMode == 10 || Main.menuMode == 888)\n\t\t{\n\t\t\tMain.menuMode = 6;\n\t\t}",
+    "After": "\t\tbool flag;\n\t\ttry\n\t\t{\n\t\t\tflag = GenerateWorld(customProgressObject, customGenController);\n\t\t\tif (flag)\n\t\t\t{\n\t\t\t\tConsole.WriteLine(\"Vita: saving generated world\");\n\t\t\t\tWorldFile.SaveNewWorld();\n\t\t\t\tConsole.WriteLine(\"Vita: saved generated world\");\n\t\t\t}\n\t\t}\n\t\tcatch (Exception error)\n\t\t{\n\t\t\tConsole.Error.WriteLine(\"Vita: world creation failed: \" + error);\n\t\t\tthrow;\n\t\t}\n\t\tfinally\n\t\t{\n\t\t\tif (Main.menuMode == 10 || Main.menuMode == 888)\n\t\t\t{\n\t\t\t\tMain.menuMode = 6;\n\t\t\t}\n\t\t}"
   }
 ]

@@ -129,13 +129,18 @@ only). Ours will be written in this repository.
 |---|---|
 | MAIN with `ATTRIBUTE2=12` | ~365 MiB |
 | CDRAM (video) | ~112 MiB |
-| main stack | 8 MiB (proposal) |
-| newlib heap | 192–232 MiB (to be tuned) |
-| Mono SGen nursery | 8–16 MiB |
+| main stack | 4 MiB |
+| newlib heap | 320 MiB |
+| Mono SGen nursery | 4 MiB within the heap |
 | vitaGL pool | remainder (to be tuned) |
 
-The original allocates one `Tile` object per tile. A large world is 6400×1800 = **11.52
-million** tiles. This is the biggest risk in the project. Possible strategies:
+The original allocates one `Tile` object per tile. A small world needs 5.04 million
+tiles and a medium world needs 11.52 million. The Vita profile allocates minimap
+columns as exploration data appears, avoiding a 19 MiB upfront allocation for a
+small world. Measure the remaining memory pools on PS Vita hardware before
+treating an emulator run as a hardware budget check.
+
+Possible strategies for reducing tile memory further:
 
 - flat tile arrays/structs instead of objects;
 - compress empty tiles;

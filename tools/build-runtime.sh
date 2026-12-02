@@ -30,6 +30,7 @@ done
 arm-vita-eabi-gcc -O2 -g -Wall -Wextra -Wl,-q -Wl,-Map,"$OUT/launcher.map" \
     -o "$OUT/launcher.elf" "$ROOT/launcher/main.c" \
     -L"$TC/lib" "${WRAPS[@]}" \
+    -Wl,--wrap=sem_post \
     -Wl,--start-group -lmonosgen-2.0 -lvitanative -lvitashim -lpthread -lm -lz \
     "${GRAPHICS[@]}" "${STUBS[@]}" -Wl,--end-group
 vita-elf-create "$OUT/launcher.elf" "$OUT/launcher.velf"

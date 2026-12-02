@@ -1,4 +1,5 @@
 #include "mono-api.h"
+#include <semaphore.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,9 +16,17 @@
 #define DATA "ux0:data/Terraria"
 #define MANAGED DATA "/managed"
 /* The bootstrap Mono backs ordinary GC allocations with newlib memalign. */
-unsigned int _newlib_heap_size_user = 288 * 1024 * 1024;
+unsigned int _newlib_heap_size_user = 320 * 1024 * 1024;
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 static SceUID log_fd = -1;
+
+/* VitaSDK's pthread sem_post also signals the kernel when no thread is
+ * waiting. That token survives a fast userspace wait and can incorrectly
+ * satisfy a later Mono GC handshake. The multi-post path only wakes waiters. */
+int __wrap_sem_post(sem_t *sem)
+{
+    return sem_post_multiple(sem, 1);
+}
 #ifdef TERRARIA_GRAPHICS
 #include <SDL3/SDL.h>
 #include <vitaGL.h>

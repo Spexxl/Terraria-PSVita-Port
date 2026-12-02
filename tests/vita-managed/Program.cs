@@ -5,6 +5,7 @@ using System.Reflection;
 using Microsoft.Xna.Framework.Input;
 using ReLogic.Localization.IME;
 using ReLogic.OS;
+using Terraria.Map;
 using Terraria.Utilities;
 
 internal static class Program
@@ -72,6 +73,20 @@ internal static class Program
         Check(resources.Contains("Terraria.Localization.Content.en-US.json") &&
             resources.Contains("Terraria.Localization.Content.pt-BR.json"),
             "Main localization files are embedded in Terraria");
+        var map = new WorldMap(100, 100);
+        Check(!map.IsRevealed(50, 50) && !map.UpdateType(50, 50),
+            "An unallocated minimap column behaves like an empty column");
+        var discovered = MapTile.Create(42, 200, 7);
+        map.SetTile(50, 50, ref discovered);
+        map.SetTile(50, 0, ref discovered);
+        map.ConsumeUpdate(50, 50);
+        Check(map.IsRevealed(50, 50) && map[50, 50].Equals(discovered) &&
+            !map[50, 50].IsChanged, "Map updates preserve a revealed tile");
+        map.ClearEdges();
+        Check(!map.IsRevealed(50, 0) && map.IsRevealed(50, 50),
+            "Clearing map edges preserves interior exploration");
+        map.Clear();
+        Check(!map.IsRevealed(50, 50), "Clearing the minimap removes prior exploration");
         foreach (Assembly assembly in new[] { game, typeof(Platform).Assembly })
         {
             var references = assembly.GetReferencedAssemblies().Select(n => n.Name).ToArray();
