@@ -66,8 +66,12 @@ internal static class Program
         Check(Terraria.Program.LoadedEverything, "AOT preload completes without JIT or engine initialization");
         var game = typeof(Terraria.VitaLaunch).Assembly;
         Check(game.EntryPoint.DeclaringType == typeof(Terraria.VitaLaunch), "Portable game entry point");
-        Check(!game.GetManifestResourceNames().Any(n => n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)),
+        var resources = game.GetManifestResourceNames();
+        Check(!resources.Any(n => n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)),
             "No embedded original ReLogic or dependencies");
+        Check(resources.Contains("Terraria.Localization.Content.en-US.json") &&
+            resources.Contains("Terraria.Localization.Content.pt-BR.json"),
+            "Main localization files are embedded in Terraria");
         foreach (Assembly assembly in new[] { game, typeof(Platform).Assembly })
         {
             var references = assembly.GetReferencedAssemblies().Select(n => n.Name).ToArray();

@@ -496,6 +496,12 @@
   },
   {
     "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Fit all seven main menu entries above the footer at 960x544",
+    "Before": "\t\t\tint num12 = 0;\n\t\t\tnum2 = 220;\n\t\t\tnum5 = 7;\n\t\t\tnum4 = 52;",
+    "After": "\t\t\tint num12 = 0;\n\t\t\tnum2 = 200;\n\t\t\tnum5 = 7;\n\t\t\tnum4 = 46;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
     "Reason": "Avoid allocating 254 unused multiplayer Player instances (~35-50 MiB of Items/arrays) at boot on Vita; share the inactive dummy slot player[255] until multiplayer allocates them",
     "Before": "\t\tfor (int m = 0; m < 256; m++)\n\t\t{\n\t\t\tplayer[m] = new Player();\n\t\t\tplayer[m].whoAmI = m;\n\t\t}",
     "After": "\t\tplayer[0] = new Player();\n\t\tplayer[0].whoAmI = 0;\n\t\tplayer[255] = new Player();\n\t\tplayer[255].whoAmI = 255;\n\t\tfor (int m = 1; m < 255; m++)\n\t\t{\n\t\t\tplayer[m] = player[255];\n\t\t}"

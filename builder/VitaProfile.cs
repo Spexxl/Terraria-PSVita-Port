@@ -107,6 +107,16 @@ internal static class VitaProfile
             project.Add(new XElement("PropertyGroup",
                 new XElement("OutputType", "Exe"), new XElement("StartupObject", "Terraria.VitaLaunch")));
 
+        if (game)
+        {
+            foreach (XElement resource in project.Descendants("EmbeddedResource"))
+            {
+                string include = (string)resource.Attribute("Include") ?? "";
+                if (include.StartsWith("Terraria.Localization.Content.", StringComparison.Ordinal))
+                    resource.SetElementValue("WithCulture", "false");
+            }
+        }
+
         foreach (XElement reference in project.Descendants("Reference").ToList())
         {
             string name = ((string)reference.Attribute("Include") ?? "").Split(',')[0];

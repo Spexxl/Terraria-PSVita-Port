@@ -55,9 +55,8 @@ SDL_Window *__wrap_SDL_CreateWindow(const char *title, int width, int height, SD
     snprintf(message, sizeof(message), "SDL window %dx%d flags=%llx\n", width, height,
              (unsigned long long)flags);
     output(message);
-    /* The ARM interpreter passes the spilled uint64 flags incorrectly. The
-     * Vita backend uses one ordinary window and FNA3D opens vitaGL itself. */
-    return __real_SDL_CreateWindow(title, 960, 544, SDL_WINDOW_HIDDEN);
+    /* FNA creates its window before Terraria applies its display settings. */
+    return __real_SDL_CreateWindow(title, 960, 544, flags);
 }
 
 typedef struct {
