@@ -13,7 +13,7 @@ if [ "${1:-}" = "--virtual" ]; then
     exec "$ROOT/tools/vita3k-virtual.sh" run "$@"
 fi
 
-APP="$ROOT/tools/vita3k/AppRun"
+APP="${VITA3K_VISIBLE_APP:-$ROOT/tools/vita3k/AppRun}"
 if [ ! -x "$APP" ]; then
     echo "ERROR: Vita3K is not installed. Run: make setup" >&2
     exit 1

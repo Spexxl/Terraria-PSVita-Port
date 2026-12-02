@@ -154,10 +154,13 @@ to test a different emulator build with the same local game data.
 The game uses Mono JIT in Vita3K. The interpreter probe writes `Probe/result.txt`
 under the Terraria data directory. Game audio is disabled during this bring-up.
 
-Vita3K 4487-900a3ea2 reaches `Vita: drew main menu` in the managed log. In the
-tested setup the game window remains black. The same issue reproduces in a
-standalone vitaGL color fill and the SDL3 GXM renderer. Build 4343-7c431436 can
-also crash on the first menu draw. To log the backbuffer and display state,
+Vita3K 4487-900a3ea2 renders the main menu with the Vita startup profile. The
+menu omits the changing landscape layers to reduce texture memory and draw calls;
+the sky, logo and menu remain visible. Build 4343-7c431436 can crash with a full
+graphics ring buffer on the first menu draw. To run another extracted emulator on
+the visible desktop, set `VITA3K_VISIBLE_APP` to its `AppRun` path before running
+`tools/run-vita3k.sh --host --frontend sdl -l 2 -r TRRA00002` (omit `--host`
+outside Flatpak). To log the backbuffer and display state,
 create an empty `trace-graphics` file in the Terraria data directory and restart.
 
 ## Remaining runtime work

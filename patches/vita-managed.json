@@ -490,6 +490,12 @@
   },
   {
     "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Avoid loading and drawing changing landscape textures while the Vita menu is open",
+    "Before": "\t\tDrawBG(parentSpriteBatchBeginner);\n\t\tspriteBatch.End();",
+    "After": "\t\tif (!gameMenu)\n\t\t{\n\t\t\tDrawBG(parentSpriteBatchBeginner);\n\t\t}\n\t\tspriteBatch.End();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
     "Reason": "Record the first completed menu draws in the emulator diagnostic log",
     "Before": "\t\t\tDrawMenu(gameTime);\n\t\t\tPostDrawMenu(screenSizeCache, screenSizeCacheAfterScaling);",
     "After": "\t\t\tDrawMenu(gameTime);\n\t\t\tPostDrawMenu(screenSizeCache, screenSizeCacheAfterScaling);\n\t\t\tVitaLaunch.RecordMenuDraw(menuMode);"
