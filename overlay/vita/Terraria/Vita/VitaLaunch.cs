@@ -31,6 +31,22 @@ public static class VitaLaunch
         Terraria.ID.ContentSamples.FixItemsAfterRecipesAreAdded();
         Terraria.UI.ItemSorting.SetupWhiteLists();
         Terraria.ID.ContentSamples.RebuildItemCreativeSortingIDsAfterRecipesAreSetUp();
+        // Finished recipes only read their ingredient lists up to the first empty
+        // item. Keep that sentinel (and at least two entries for callers that
+        // inspect slot 1), but release the remaining heavyweight Item objects.
+        for (int i = 0; i < Recipe.numRecipes; i++)
+        {
+            Recipe recipe = Terraria.Main.recipe[i];
+            int count = 0;
+            while (count < recipe.requiredItem.Length && !recipe.requiredItem[count].IsAir)
+                count++;
+            int length = Math.Min(recipe.requiredItem.Length, Math.Max(2, count + 1));
+            if (length < recipe.requiredItem.Length)
+                Array.Resize(ref recipe.requiredItem, length);
+        }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
         _recipesReady = true;
         Console.WriteLine("Vita: world recipes ready");
     }
