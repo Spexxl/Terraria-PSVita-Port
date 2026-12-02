@@ -595,5 +595,11 @@
     "Reason": "Return to world selection and log failures from the world creation worker",
     "Before": "\t\tbool flag = GenerateWorld(customProgressObject, customGenController);\n\t\tif (flag)\n\t\t{\n\t\t\tWorldFile.SaveNewWorld();\n\t\t}\n\t\tif (Main.menuMode == 10 || Main.menuMode == 888)\n\t\t{\n\t\t\tMain.menuMode = 6;\n\t\t}",
     "After": "\t\tbool flag;\n\t\ttry\n\t\t{\n\t\t\tflag = GenerateWorld(customProgressObject, customGenController);\n\t\t\tif (flag)\n\t\t\t{\n\t\t\t\tConsole.WriteLine(\"Vita: saving generated world\");\n\t\t\t\tWorldFile.SaveNewWorld();\n\t\t\t\tConsole.WriteLine(\"Vita: saved generated world\");\n\t\t\t}\n\t\t}\n\t\tcatch (Exception error)\n\t\t{\n\t\t\tConsole.Error.WriteLine(\"Vita: world creation failed: \" + error);\n\t\t\tthrow;\n\t\t}\n\t\tfinally\n\t\t{\n\t\t\tif (Main.menuMode == 10 || Main.menuMode == 888)\n\t\t\t{\n\t\t\t\tMain.menuMode = 6;\n\t\t\t}\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Initialize deferred recipes before loading a playable world",
+    "Before": "\tpublic static void playWorld()\n\t{\n\t\tThreadPool.QueueUserWorkItem(playWorldCallBack, 1);",
+    "After": "\tpublic static void playWorld()\n\t{\n\t\tVitaLaunch.InitializeWorldRecipes();\n\t\tThreadPool.QueueUserWorkItem(playWorldCallBack, 1);"
   }
 ]

@@ -17,6 +17,23 @@ public static class VitaLaunch
     private static TextWriter _tee;
     private static bool _firstMenuDrawn;
     private static bool _mainMenuDrawn;
+    private static bool _recipesReady;
+
+    public static void InitializeWorldRecipes()
+    {
+        if (_recipesReady)
+            return;
+        Console.WriteLine("Vita: initializing world recipes");
+        var emptyRecipe = new Recipe();
+        for (int i = 0; i < Recipe.maxRecipes; i++)
+            Terraria.Main.recipe[i] = emptyRecipe;
+        Recipe.SetupRecipes();
+        Terraria.ID.ContentSamples.FixItemsAfterRecipesAreAdded();
+        Terraria.UI.ItemSorting.SetupWhiteLists();
+        Terraria.ID.ContentSamples.RebuildItemCreativeSortingIDsAfterRecipesAreSetUp();
+        _recipesReady = true;
+        Console.WriteLine("Vita: world recipes ready");
+    }
 
     private sealed class TeeTextWriter : TextWriter
     {
