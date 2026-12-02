@@ -495,6 +495,18 @@
     "After": "\t\tif (!gameMenu)\n\t\t{\n\t\t\tDrawBG(parentSpriteBatchBeginner);\n\t\t}\n\t\tspriteBatch.End();"
   },
   {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Record world generation setup and any managed failure from the worker thread",
+    "Before": "\t\t\tGenVars.configuration = WorldGenConfiguration.FromEmbeddedPath(\"Terraria.GameContent.WorldBuilding.Configuration.json\");\n\t\t\tHooks.ProcessWorldGenConfig(ref GenVars.configuration);\n\t\t\t_generator = new WorldGenerator(Main.ActiveWorldFileData.Seed, GenVars.configuration, customProgressObject, customController);\n\t\t\tclearWorld();\n\t\t\tReset();\n\t\t\tAddPasses();\n\t\t\tDisablePassesForSpecialSeeds(_generator._passes);\n\t\t\tflag = _generator.GenerateWorld();\n\t\t\tFinish();\n\t\t\treturn flag;\n\t\t}\n\t\tfinally",
+    "After": "\t\t\tConsole.WriteLine(\"Vita: world generation loading configuration\");\n\t\t\tGenVars.configuration = WorldGenConfiguration.FromEmbeddedPath(\"Terraria.GameContent.WorldBuilding.Configuration.json\");\n\t\t\tHooks.ProcessWorldGenConfig(ref GenVars.configuration);\n\t\t\t_generator = new WorldGenerator(Main.ActiveWorldFileData.Seed, GenVars.configuration, customProgressObject, customController);\n\t\t\tConsole.WriteLine(\"Vita: world generation clearing world\");\n\t\t\tclearWorld();\n\t\t\tConsole.WriteLine(\"Vita: world generation resetting state\");\n\t\t\tReset();\n\t\t\tAddPasses();\n\t\t\tDisablePassesForSpecialSeeds(_generator._passes);\n\t\t\tConsole.WriteLine(\"Vita: world generation running passes\");\n\t\t\tflag = _generator.GenerateWorld();\n\t\t\tFinish();\n\t\t\treturn flag;\n\t\t}\n\t\tcatch (Exception error)\n\t\t{\n\t\t\tConsole.Error.WriteLine(\"Vita: world generation failed: \" + error);\n\t\t\tthrow;\n\t\t}\n\t\tfinally"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Log progress and managed memory while allocating the world tiles",
+    "Before": "\t\t\tfor (int l = 0; l < Main.maxTilesX; l++)\n\t\t\t{\n\t\t\t\tfloat num2 = (float)l / (float)Main.maxTilesX;",
+    "After": "\t\t\tfor (int l = 0; l < Main.maxTilesX; l++)\n\t\t\t{\n\t\t\t\tif (l % 200 == 0) Console.WriteLine(\"Vita: clear tiles column \" + l + \" managed bytes \" + GC.GetTotalMemory(false));\n\t\t\t\tfloat num2 = (float)l / (float)Main.maxTilesX;"
+  },
+  {
     "File": "Terraria/Terraria/Main.cs",
     "Reason": "Record the first completed menu draws in the emulator diagnostic log",
     "Before": "\t\t\tDrawMenu(gameTime);\n\t\t\tPostDrawMenu(screenSizeCache, screenSizeCacheAfterScaling);",

@@ -174,3 +174,7 @@ objects are linked by `make aot-managed`.
 The launcher still needs game-wide AOT, an audio and world-load pass, and validation on
 PS Vita hardware. The current startup profile defers recipe and shop setup and uses
 a reduced world grid during boot. World loading and multiplayer need their own checks.
+World creation is not yet working: a 4200×1200 world stopped while allocating tile
+objects at approximately column 2800, with about 179 MB reported by the managed heap.
+The runtime now records world-generation stages and tile allocation progress in
+`managed.log` to help diagnose the failure; the exact cause is not yet established.
