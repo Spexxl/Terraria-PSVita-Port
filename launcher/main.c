@@ -273,6 +273,13 @@ int kuKernelMemCommit(void) { return -1; }
 int kuKernelMemDecommit(void) { return -1; }
 int kuKernelFlushCaches(void) { return -1; }
 
+#ifdef TERRARIA_MIXED_AOT
+extern void *mono_aot_module_FNA_info;
+extern void *mono_aot_module_ReLogic_info;
+extern void *mono_aot_module_Terraria_info;
+extern void mono_aot_register_module(void *);
+#endif
+
 int main(void)
 {
     sceIoMkdir(DATA, 0777);
@@ -309,6 +316,13 @@ int main(void)
     mono_jit_set_aot_mode(probe ? MONO_AOT_MODE_INTERP_ONLY : MONO_AOT_MODE_NORMAL);
     output(probe ? "Terraria Vita: initializing Mono interpreter\n"
                  : "Terraria Vita: initializing Mono JIT\n");
+#ifdef TERRARIA_MIXED_AOT
+    if (!probe) {
+        mono_aot_register_module(mono_aot_module_FNA_info);
+        mono_aot_register_module(mono_aot_module_ReLogic_info);
+        mono_aot_register_module(mono_aot_module_Terraria_info);
+    }
+#endif
     MonoDomain *domain = mono_jit_init_version("TerrariaVita", "v4.0.30319");
     if (!domain) { output("ERROR: Mono domain initialization failed\n"); return 1; }
     output("Terraria Vita: Mono initialized\n");

@@ -21,10 +21,12 @@ def verify(path, readelf):
     phsize, phnum = struct.unpack_from("<HH", data, 42)
     segments = []
     for index in range(phnum):
-        kind, offset, address, _, size, _, _, _ = struct.unpack_from(
+        kind, offset, address, _, size, _, flags, _ = struct.unpack_from(
             "<IIIIIIII", data, phoff + index * phsize
         )
         if kind == 1:
+            if flags & 3 == 3:
+                raise ValueError("AOT executable has a writable and executable segment")
             segments.append((address, address + size, offset))
 
     process = subprocess.Popen([readelf, "-rW", str(path)], stdout=subprocess.PIPE, text=True)

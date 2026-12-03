@@ -143,10 +143,10 @@ code in a dedicated linker section. Mono's debug trace confirmed Terraria AOT
 methods were used. Vita3K reached the small world and movement worked. Its first
 300 gameplay frames averaged 58.1 ms with a 773 ms maximum, followed by averages
 of 52.4 and 52.1 ms. Asset selection, state and emulator conditions vary across
-runs, so these numbers need repeated controlled measurements. The experimental
-link produced an RWX segment and a larger executable. Its branch-table targets,
-memory accounting, stability and behavior on hardware still require validation;
-it is not part of the normal build.
+runs, so these numbers need repeated controlled measurements. The first experimental
+link produced an RWX segment. The opt-in build now marks method tables read-only
+and verifies the linked executable has separate RX and RW segments. The larger
+executable's memory accounting and behavior on hardware still require validation.
 
 `tools/verify-arm-aot-branches.py` checks the linked ELF's preserved ARM branch
 relocations against their encoded destinations. It validated 6,973 FNA, 1,132
@@ -156,6 +156,20 @@ Mono heap and free Vita memory pools every 300 presented frames. One emulator ru
 reported 49 MiB free user memory in the world with AOT, and a separate JIT run
 reported 37 MiB. The AOT executable is substantially larger and emulator accounting
 of executable memory has not been validated against physical Vita hardware.
+
+To build the experimental mixed AOT launcher after `make rebuild-vita-managed`:
+
+```bash
+VITA_AOT_MODE=mixed make aot-managed
+RUNTIME_MIXED_AOT=1 make runtime-vpk
+```
+
+The build checks the managed assemblies, AOT object hashes and runtime `mscorlib`
+before linking, marks the method-address sections read-only, and verifies linked
+method branches. A Vita3K run with this RX layout reached a small world and accepted
+movement. The first 300 gameplay frames averaged 56.5 ms with a 727 ms maximum in
+one run. The generated VPK still requires locally staged managed assemblies, BCL,
+Terraria content and the PSM shader compiler. Hardware validation remains pending.
 
 ## Run in Vita3K
 

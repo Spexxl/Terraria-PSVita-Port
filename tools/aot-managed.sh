@@ -7,7 +7,12 @@ source "$ROOT/tools/env.sh"
 VITA_WORK="${VITA_WORK:-$ROOT/work/vita-managed}"
 MONO_EXTRA_BCL="${MONO_EXTRA_BCL:-$ROOT/external/mono-6.14.1/usr/lib/mono/4.5}"
 MANAGED="$VITA_WORK/src/Terraria/bin/Release/net472"
-OUT="$VITA_WORK/aot"
+AOT_MODE="${VITA_AOT_MODE:-full}"
+case "$AOT_MODE" in
+    full) OUT="$VITA_WORK/aot"; AOT_FLAGS="full,static,asmonly,nodebug" ;;
+    mixed) OUT="$VITA_WORK/aot-mixed"; AOT_FLAGS="static,asmonly,nodebug" ;;
+    *) echo "ERROR: VITA_AOT_MODE must be full or mixed" >&2; exit 1 ;;
+esac
 
 for tool in arm-vita-eabi-gcc arm-vita-eabi-nm python3 rg; do
     command -v "$tool" >/dev/null || { echo "ERROR: missing $tool" >&2; exit 1; }
@@ -38,9 +43,9 @@ for name in FNA ReLogic Terraria; do
     assembly="$MANAGED/$name.$extension"
     if [ ! -f "$assembly" ]; then echo "ERROR: missing $assembly" >&2; exit 1; fi
     rm -f "$OUT/$name.s" "$OUT/$name.o"
-    echo "==> Full AOT: $name"
+    echo "==> $AOT_MODE AOT: $name"
     if ! "$MONO_CROSS" \
-        "--aot=full,static,asmonly,nodebug,print-skipped-methods,mtriple=armv7-vita-eabi,outfile=$OUT/$name.s" \
+        "--aot=$AOT_FLAGS,print-skipped-methods,mtriple=armv7-vita-eabi,outfile=$OUT/$name.s" \
         "$assembly" > "$OUT/$name.log" 2>&1; then
         cat "$OUT/$name.log" >&2
         exit 1
@@ -73,9 +78,10 @@ PY
     fi
 done
 
-python3 - "$OUT" "$MANAGED" "$MONO_BCL" "$MONO_EXTRA_BCL" <<'PY'
+python3 - "$OUT" "$MANAGED" "$MONO_BCL" "$MONO_EXTRA_BCL" "$AOT_MODE" <<'PY'
 import hashlib, json, pathlib, re, sys
-out, managed, bcl, extra = map(pathlib.Path, sys.argv[1:])
+out, managed, bcl, extra = map(pathlib.Path, sys.argv[1:5])
+mode = sys.argv[5]
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 assemblies = []
@@ -88,7 +94,8 @@ for name in ("FNA", "ReLogic", "Terraria"):
         "registrationSymbol": "mono_aot_module_" + name + "_info",
     })
 report = {
-    "target": "armv7-vita-eabi", "mode": "full,static,asmonly,nodebug",
+    "target": "armv7-vita-eabi", "mode": ("full," if mode == "full" else "") + "static,asmonly,nodebug",
+    "profile": mode,
     "compiler": (out / "compiler.txt").read_text(),
     "runtimeBcl": str(bcl), "mscorlibSha256": sha(bcl / "mscorlib.dll"),
     "extraBcl": str(extra), "assemblies": assemblies,
