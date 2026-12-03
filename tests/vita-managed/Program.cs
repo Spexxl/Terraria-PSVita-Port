@@ -73,6 +73,28 @@ internal static class Program
         Check(resources.Contains("Terraria.Localization.Content.en-US.json") &&
             resources.Contains("Terraria.Localization.Content.pt-BR.json"),
             "Main localization files are embedded in Terraria");
+        var streamType = typeof(Platform).Assembly.GetType("ReLogic.Content.Readers.VitaFontReader+StreamingLzxStream", true);
+        var compressedField = streamType.GetField("_compressedBlock", BindingFlags.Instance | BindingFlags.NonPublic);
+        var frameField = streamType.GetField("_frameBuffer", BindingFlags.Instance | BindingFlags.NonPublic);
+        Stream MakeLzxStream() => (Stream)Activator.CreateInstance(streamType, new object[] { new MemoryStream(), 0, 0 });
+        var firstStream = MakeLzxStream();
+        var firstCompressed = compressedField.GetValue(firstStream);
+        var firstFrame = frameField.GetValue(firstStream);
+        var nestedStream = MakeLzxStream();
+        Check(!ReferenceEquals(firstCompressed, compressedField.GetValue(nestedStream)) &&
+            !ReferenceEquals(firstFrame, frameField.GetValue(nestedStream)), "Concurrent LZX streams have separate buffers");
+        firstStream.Dispose();
+        var reusedStream = MakeLzxStream();
+        Check(ReferenceEquals(firstCompressed, compressedField.GetValue(reusedStream)) &&
+            ReferenceEquals(firstFrame, frameField.GetValue(reusedStream)), "Disposed LZX buffers are reused");
+        firstStream.Dispose();
+        bool disposedReadThrows = false;
+        try { firstStream.ReadByte(); }
+        catch (ObjectDisposedException) { disposedReadThrows = true; }
+        Check(disposedReadThrows, "Disposed LZX streams cannot access reused buffers");
+        nestedStream.Dispose();
+        reusedStream.Dispose();
+
         var grid = new Terraria.VitaTileGrid(4, 3);
         Check(grid[1, 1] == null, "An unpopulated world cell is absent");
         grid.Reset(4, 3, populate: true);

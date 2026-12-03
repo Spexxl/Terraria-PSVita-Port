@@ -16,6 +16,8 @@ internal static class VitaFontReader
 	{
 		private static readonly ConstructorInfo LzxCtor;
 		private static readonly MethodInfo LzxDecompressMethod;
+		[ThreadStatic] private static byte[] _cachedCompressedBlock;
+		[ThreadStatic] private static byte[] _cachedFrameBuffer;
 
 		static StreamingLzxStream()
 		{
@@ -31,8 +33,8 @@ internal static class VitaFontReader
 		private readonly int _decompressedSize;
 		private readonly object _decoder;
 		private readonly Func<Stream, int, Stream, int, int> _decompress;
-		private byte[] _compressedBlock = new byte[65536];
-		private readonly byte[] _frameBuffer = new byte[32768];
+		private byte[] _compressedBlock;
+		private byte[] _frameBuffer;
 		private readonly MemoryStream _frameStream;
 		private int _compressedRead;
 		private int _totalDecompressed;
@@ -48,6 +50,10 @@ internal static class VitaFontReader
 			_decoder = LzxCtor.Invoke(new object[] { 16 });
 			_decompress = (Func<Stream, int, Stream, int, int>)Delegate.CreateDelegate(
 				typeof(Func<Stream, int, Stream, int, int>), _decoder, LzxDecompressMethod);
+			_compressedBlock = _cachedCompressedBlock ?? new byte[65536];
+			_frameBuffer = _cachedFrameBuffer ?? new byte[32768];
+			_cachedCompressedBlock = null;
+			_cachedFrameBuffer = null;
 			_frameStream = new MemoryStream(_frameBuffer, 0, _frameBuffer.Length, writable: true, publiclyVisible: true);
 		}
 
@@ -61,6 +67,19 @@ internal static class VitaFontReader
 			set => throw new NotSupportedException();
 		}
 
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing && _frameBuffer != null)
+			{
+				_frameStream.Dispose();
+				_cachedCompressedBlock = _compressedBlock;
+				_cachedFrameBuffer = _frameBuffer;
+				_compressedBlock = null;
+				_frameBuffer = null;
+			}
+			base.Dispose(disposing);
+		}
+
 		public override void Flush() { }
 		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
 		public override void SetLength(long value) => throw new NotSupportedException();
@@ -68,6 +87,8 @@ internal static class VitaFontReader
 
 		public override int Read(byte[] buffer, int offset, int count)
 		{
+			if (_frameBuffer == null)
+				throw new ObjectDisposedException(nameof(StreamingLzxStream));
 			int totalRead = 0;
 			while (totalRead < count)
 			{
