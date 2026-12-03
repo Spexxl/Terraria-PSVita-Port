@@ -137,6 +137,17 @@ Terraria object with FNA and ReLogic also produced R_ARM_CALL range overflows in
 method-address tables. The selective experiment remains separate from the normal
 launcher and does not establish hardware compatibility.
 
+A later mixed-mode experiment also generated Terraria (20,200 methods) and linked
+all three assemblies by placing each module's method-address table alongside its
+code in a dedicated linker section. Mono's debug trace confirmed Terraria AOT
+methods were used. Vita3K reached the small world and movement worked. Its first
+300 gameplay frames averaged 58.1 ms with a 773 ms maximum, followed by averages
+of 52.4 and 52.1 ms. Asset selection, state and emulator conditions vary across
+runs, so these numbers need repeated controlled measurements. The experimental
+link produced an RWX segment and a larger executable. Its branch-table targets,
+memory accounting, stability and behavior on hardware still require validation;
+it is not part of the normal build.
+
 ## Run in Vita3K
 
 The runtime links the Mono, SDL3, FNA3D, FAudio and vitaGL libraries from the local
