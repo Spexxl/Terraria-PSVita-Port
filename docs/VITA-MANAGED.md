@@ -126,6 +126,17 @@ rejects missing labels. **Final link placement and Mono's branch-based method-ad
 table still require validation**; object generation alone does not prove these ranges
 are valid in an executable, particularly if the linker inserts veneers.
 
+A selective mixed-mode experiment compiled and linked FNA and ReLogic without the
+`full` AOT option and registered both modules before Mono initialization. Mono's
+AOT trace confirmed methods from both assemblies were used. Vita3K reached a small
+world and accepted movement. Its first 300 profiled gameplay frames averaged 76.8 ms
+with a 4.07 s maximum, compared with 72.3 ms and 4.08 s in an earlier JIT run.
+These are single runs with varying assets and do not establish a performance gain.
+The full-AOT objects are rejected by the normal mixed JIT runtime. Linking the
+Terraria object with FNA and ReLogic also produced R_ARM_CALL range overflows in
+method-address tables. The selective experiment remains separate from the normal
+launcher and does not establish hardware compatibility.
+
 ## Run in Vita3K
 
 The runtime links the Mono, SDL3, FNA3D, FAudio and vitaGL libraries from the local
