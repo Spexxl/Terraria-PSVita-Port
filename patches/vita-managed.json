@@ -749,5 +749,11 @@
     "Reason": "Record the first fully drawn gameplay frame and its managed memory usage",
     "Before": "\t\t\tDoDraw(gameTime);\n\t\t\tif (Main.OnPostDraw != null)",
     "After": "\t\t\tDoDraw(gameTime);\n\t\t\tif (!gameMenu)\n\t\t\t{\n\t\t\t\tVitaLaunch.RecordGameplayDraw();\n\t\t\t}\n\t\t\tif (Main.OnPostDraw != null)"
-  }
+  },
+{
+  "File": "ReLogic/ReLogic.Content/AssetRepository.cs",
+  "Reason": "Measure slow synchronous asset loads when Vita frame profiling is enabled",
+  "Before": "if (!_loader.TryLoad<T>(asset.Name, source, out resultAsset))",
+  "After": "if (!VitaAssetTiming.TryLoad<T>(_loader, asset.Name, source, out resultAsset))"
+}
 ]
