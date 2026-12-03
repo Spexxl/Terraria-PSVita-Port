@@ -11,6 +11,9 @@ namespace ReLogic.Content.Readers;
 // few rows at a time instead of holding the entire decoded XNB on the GC heap.
 internal static class VitaTextureReader
 {
+    private const int UploadBufferSize = 128 * 1024;
+    [ThreadStatic] private static byte[] _uploadBuffer;
+
     public static bool TryRead(Stream source, IServiceProvider services, out Texture2D texture)
     {
         texture = null;
@@ -70,23 +73,36 @@ internal static class VitaTextureReader
             texture = new Texture2D(device, width, height, levels > 1, surfaceFormat);
             try
             {
-                byte[] buffer = new byte[Math.Max(32768, checked(width * 4))];
-                for (int level = 0; level < levels; level++)
+                int bufferSize = Math.Max(UploadBufferSize, checked(width * 4));
+                byte[] buffer = _uploadBuffer;
+                _uploadBuffer = null;
+                if (buffer == null || buffer.Length < bufferSize)
+                    buffer = new byte[bufferSize];
+                try
                 {
-                    int w = Math.Max(1, width >> level);
-                    int h = Math.Max(1, height >> level);
-                    int rowBytes = checked(w * 4);
-                    int dataSize = reader.ReadInt32();
-                    if (dataSize != checked(rowBytes * h))
-                        throw new ContentLoadException("Invalid texture mip data size");
-                    int rowsPerBatch = Math.Max(1, buffer.Length / rowBytes);
-                    for (int y = 0; y < h; y += rowsPerBatch)
+                    for (int level = 0; level < levels; level++)
                     {
-                        int rows = Math.Min(rowsPerBatch, h - y);
-                        int count = rows * rowBytes;
-                        VitaFontReader.ReadExact(payload, buffer, 0, count);
-                        texture.SetData(level, new Rectangle(0, y, w, rows), buffer, 0, count);
+                        int w = Math.Max(1, width >> level);
+                        int h = Math.Max(1, height >> level);
+                        int rowBytes = checked(w * 4);
+                        int dataSize = reader.ReadInt32();
+                        if (dataSize != checked(rowBytes * h))
+                            throw new ContentLoadException("Invalid texture mip data size");
+                        int rowsPerBatch = Math.Max(1, buffer.Length / rowBytes);
+                        for (int y = 0; y < h; y += rowsPerBatch)
+                        {
+                            int rows = Math.Min(rowsPerBatch, h - y);
+                            int count = rows * rowBytes;
+                            VitaFontReader.ReadExact(payload, buffer, 0, count);
+                            texture.SetData(level, new Rectangle(0, y, w, rows), buffer, 0, count);
+                        }
                     }
+                }
+                finally
+                {
+                    // Keep a bounded scratch buffer per thread, even when a texture fails.
+                    if (buffer.Length == UploadBufferSize)
+                        _uploadBuffer = buffer;
                 }
                 return true;
             }
