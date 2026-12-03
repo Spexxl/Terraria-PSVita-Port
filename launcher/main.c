@@ -27,6 +27,7 @@ extern const unsigned char vita_fna3d_symbols[];
 extern const unsigned char vita_faudio_symbols[];
 extern const char *vita_sdl_base_path;
 static int trace_graphics;
+static int profile_memory;
 #endif
 
 static void output(const char *message)
@@ -127,7 +128,18 @@ bool __real_VitaGLGlue_SwapWindow(SDL_Window *window);
 bool __wrap_VitaGLGlue_SwapWindow(SDL_Window *window)
 {
     static unsigned frame;
-    if (trace_graphics && (++frame <= 5 || frame == 120)) {
+    if (trace_graphics || profile_memory) ++frame;
+    if (profile_memory && frame % 300 == 0) {
+        SceKernelFreeMemorySizeInfo info = { .size = sizeof(info) };
+        sceKernelGetFreeMemorySize(&info);
+        char message[192];
+        snprintf(message, sizeof(message),
+                 "MEM frame=%u gc_heap=%lld KB gc_used=%lld KB free_user=%d KB free_cdram=%d KB free_phycont=%d KB\n",
+                 frame, mono_gc_get_heap_size() / 1024, mono_gc_get_used_size() / 1024,
+                 info.size_user / 1024, info.size_cdram / 1024, info.size_phycont / 1024);
+        output(message);
+    }
+    if (trace_graphics && (frame <= 5 || frame == 120)) {
         GLint active_target = 0;
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &active_target);
         char message[132];
@@ -282,6 +294,7 @@ int main(void)
     vita_native_install();
 #ifdef TERRARIA_GRAPHICS
     trace_graphics = access(DATA "/trace-graphics", F_OK) == 0;
+    profile_memory = access(DATA "/profile-frames", F_OK) == 0;
     SDL_SetHint("FNA3D_VITAGL_RAM_POOL_MB", "8");
     vita_sdl_base_path = DATA "/";
     vita_native_register_library("SDL3", vita_sdl3_symbols);

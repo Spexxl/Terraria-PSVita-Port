@@ -148,6 +148,15 @@ link produced an RWX segment and a larger executable. Its branch-table targets,
 memory accounting, stability and behavior on hardware still require validation;
 it is not part of the normal build.
 
+`tools/verify-arm-aot-branches.py` checks the linked ELF's preserved ARM branch
+relocations against their encoded destinations. It validated 6,973 FNA, 1,132
+ReLogic and 21,038 Terraria method branches in this experimental build. A modified
+branch was rejected. With `profile-frames` present, the launcher also reports
+Mono heap and free Vita memory pools every 300 presented frames. One emulator run
+reported 49 MiB free user memory in the world with AOT, and a separate JIT run
+reported 37 MiB. The AOT executable is substantially larger and emulator accounting
+of executable memory has not been validated against physical Vita hardware.
+
 ## Run in Vita3K
 
 The runtime links the Mono, SDL3, FNA3D, FAudio and vitaGL libraries from the local
