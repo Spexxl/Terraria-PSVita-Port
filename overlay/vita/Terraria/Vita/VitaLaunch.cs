@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.Text;
 
 namespace Terraria;
@@ -19,6 +20,12 @@ public static class VitaLaunch
     private static bool _mainMenuDrawn;
     private static bool _recipesReady;
     private static bool _gameplayDrawn;
+    private static bool _profileFrames;
+    private static long _lastFrame;
+    private static long _frameTotal;
+    private static long _frameMax;
+    private static int _frameCount;
+    private static int _slowFrames;
 
     public static void InitializeWorldRecipes()
     {
@@ -104,6 +111,7 @@ public static class VitaLaunch
 
     public static void RecordMenuDraw(int mode)
     {
+        _lastFrame = 0;
         if (!_firstMenuDrawn)
         {
             Console.WriteLine("Vita: drew menu frame, mode " + mode);
@@ -118,6 +126,27 @@ public static class VitaLaunch
 
     public static void RecordGameplayDraw()
     {
+        if (_profileFrames)
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (_lastFrame != 0)
+            {
+                long elapsed = now - _lastFrame;
+                _frameTotal += elapsed;
+                _frameMax = Math.Max(_frameMax, elapsed);
+                _frameCount++;
+                if (elapsed > Stopwatch.Frequency / 20)
+                    _slowFrames++;
+                if (_frameCount == 300)
+                {
+                    double milliseconds = 1000.0 / Stopwatch.Frequency;
+                    Console.WriteLine($"Vita: frames={_frameCount} mean={_frameTotal * milliseconds / _frameCount:F1}ms max={_frameMax * milliseconds:F1}ms over50ms={_slowFrames} managed={GC.GetTotalMemory(false) / 1024}KiB");
+                    _frameTotal = _frameMax = 0;
+                    _frameCount = _slowFrames = 0;
+                }
+            }
+            _lastFrame = now;
+        }
         if (_gameplayDrawn)
             return;
         _gameplayDrawn = true;
@@ -131,6 +160,7 @@ public static class VitaLaunch
             Directory.CreateDirectory(DataPath);
             File.Delete(DataPath + "/managed.log");
             InitializeLogging();
+            _profileFrames = File.Exists(DataPath + "/profile-frames");
             Console.WriteLine("Terraria Vita: managed entry point");
             if (!Directory.Exists(ContentPath))
                 throw new DirectoryNotFoundException("Stage your Terraria Content folder at " + ContentPath);
