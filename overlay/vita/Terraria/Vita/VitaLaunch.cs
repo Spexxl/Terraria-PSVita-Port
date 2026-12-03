@@ -18,6 +18,7 @@ public static class VitaLaunch
     private static bool _firstMenuDrawn;
     private static bool _mainMenuDrawn;
     private static bool _recipesReady;
+    private static bool _gameplayDrawn;
 
     public static void InitializeWorldRecipes()
     {
@@ -113,6 +114,14 @@ public static class VitaLaunch
             Console.WriteLine("Vita: drew main menu");
             _mainMenuDrawn = true;
         }
+    }
+
+    public static void RecordGameplayDraw()
+    {
+        if (_gameplayDrawn)
+            return;
+        _gameplayDrawn = true;
+        Console.WriteLine($"Vita: drew gameplay frame, {GC.GetTotalMemory(false) / 1024} KiB managed");
     }
 
     public static int Main(string[] args)

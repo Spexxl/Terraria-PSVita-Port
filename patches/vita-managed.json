@@ -725,5 +725,29 @@
     "Reason": "Log the original world load exception before retrying a backup",
     "Before": "\t\t\t\tLastThrownLoadException = lastThrownLoadException;",
     "After": "\t\t\t\tConsole.Error.WriteLine(\"Vita: world load failed: \" + lastThrownLoadException);\n\t\t\t\tLastThrownLoadException = lastThrownLoadException;"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Leave cloud texture loading to the render thread after world entry",
+    "Before": "\t\t\t\tMain.weatherCounter = WorldGen.genRand.Next(3600, 18000);\n\t\t\t\tCloud.resetClouds();\n\t\t\t\tWorldGen.WaterCheck();\n\t\t\t\tWorldGen.isGeneratingOrLoadingWorld = false;",
+    "After": "\t\t\t\tMain.weatherCounter = WorldGen.genRand.Next(3600, 18000);\n\t\t\t\tWorldGen.WaterCheck();\n\t\t\t\tWorldGen.isGeneratingOrLoadingWorld = false;"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Keep world generation from loading cloud textures on its worker thread",
+    "Before": "\t\tCloud.resetClouds();\n\t}\n\n\tpublic static void RandomizeMoonState",
+    "After": "\t\tMain.resetClouds = true;\n\t}\n\n\tpublic static void RandomizeMoonState"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Publish the cloud reset on the render thread before the first gameplay frame",
+    "Before": "\t\t\tWorldFile.SetOngoingToTemps();\n\t\t}).Wait();\n\t\tSoundEngine.PlaySound(11);\n\t\tMain.resetClouds = true;",
+    "After": "\t\t\tWorldFile.SetOngoingToTemps();\n\t\t\tMain.resetClouds = true;\n\t\t}).Wait();\n\t\tSoundEngine.PlaySound(11);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Record the first fully drawn gameplay frame and its managed memory usage",
+    "Before": "\t\t\tDoDraw(gameTime);\n\t\t\tif (Main.OnPostDraw != null)",
+    "After": "\t\t\tDoDraw(gameTime);\n\t\t\tif (!gameMenu)\n\t\t\t{\n\t\t\t\tVitaLaunch.RecordGameplayDraw();\n\t\t\t}\n\t\t\tif (Main.OnPostDraw != null)"
   }
 ]
