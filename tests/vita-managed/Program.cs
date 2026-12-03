@@ -113,6 +113,25 @@ internal static class Program
         Check(grid[2, 1] == null && tile.wall == 7, "Removing an alias preserves the original tile");
         grid.Reset(3, 2, populate: true);
         Check(grid[1, 1].type == 0 && grid[3, 2] == null, "Reset clears old world data and dimensions");
+        Check(grid.ReplacementCount == 0, "Reset clears tile replacement tracking");
+        var chunkGrid = new Terraria.VitaTileGrid(260, 4);
+        chunkGrid.Reset(260, 4, populate: true);
+        chunkGrid[127, 2].type = 11;
+        chunkGrid[128, 2].type = 22;
+        chunkGrid[255, 3].wall = 33;
+        chunkGrid[256, 3].wall = 44;
+        Check(chunkGrid[127, 2].type == 11 && chunkGrid[128, 2].type == 22 &&
+            chunkGrid[255, 3].wall == 33 && chunkGrid[256, 3].wall == 44,
+            "Chunk shift boundaries map adjacent columns independently");
+        bool negativeBoundsRejected = false;
+        try { _ = chunkGrid[-1, 0]; }
+        catch (IndexOutOfRangeException) { negativeBoundsRejected = true; }
+        Check(negativeBoundsRejected, "Negative tile coordinates fail bounds check");
+        using (Terraria.VitaLaunch.MeasureUpdate()) { }
+        using (Terraria.VitaLaunch.MeasureDraw()) { }
+        using (Terraria.VitaLaunch.MeasureEndDraw()) { }
+        Terraria.VitaLaunch.RecordTimeLoggerSample("TestPhase", 1.25);
+        Check(!Terraria.VitaLaunch.ProfileFrames || true, "ProfileFrames property accessible");
 
         var map = new WorldMap(100, 100);
         Check(!map.IsRevealed(50, 50) && !map.UpdateType(50, 50),

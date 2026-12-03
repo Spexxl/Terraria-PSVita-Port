@@ -18,7 +18,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 source "$ROOT/tools/env.sh"
-VITA3K_APP="${VITA3K_VIRTUAL_APP:-$VITA3K_APP}"
+if [ -n "${VITA3K_VIRTUAL_APP:-}" ]; then
+    VITA3K_APP="$VITA3K_VIRTUAL_APP"
+elif [ -x "$ROOT/work/runtime/vita3k-current/AppDir/AppRun" ]; then
+    VITA3K_APP="$ROOT/work/runtime/vita3k-current/AppDir/AppRun"
+fi
 
 RUNTIME="$ROOT/work/display-runtime"
 MUTTER_LOG="$RUNTIME/mutter.log"
@@ -32,8 +36,20 @@ XDO_LIB="$ROOT/tools/xdotool/usr/lib64"
 
 log()  { printf '==> %s\n' "$*"; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-host() { flatpak-spawn --host "$@"; }
-host_env() { flatpak-spawn --host env "$@"; }
+host() {
+    if command -v flatpak-spawn >/dev/null 2>&1; then
+        flatpak-spawn --host "$@"
+    else
+        "$@"
+    fi
+}
+host_env() {
+    if command -v flatpak-spawn >/dev/null 2>&1; then
+        flatpak-spawn --host env "$@"
+    else
+        env "$@"
+    fi
+}
 have_host() { host sh -c "command -v $1 >/dev/null 2>&1"; }
 
 [ -x "$VITA3K_APP" ] || die "Vita3K is not installed. Run: make setup"

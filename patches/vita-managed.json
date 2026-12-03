@@ -750,10 +750,292 @@
     "Before": "\t\t\tDoDraw(gameTime);\n\t\t\tif (Main.OnPostDraw != null)",
     "After": "\t\t\tDoDraw(gameTime);\n\t\t\tif (!gameMenu)\n\t\t\t{\n\t\t\t\tVitaLaunch.RecordGameplayDraw();\n\t\t\t}\n\t\t\tif (Main.OnPostDraw != null)"
   },
-{
-  "File": "ReLogic/ReLogic.Content/AssetRepository.cs",
-  "Reason": "Measure slow synchronous asset loads when Vita frame profiling is enabled",
-  "Before": "if (!_loader.TryLoad<T>(asset.Name, source, out resultAsset))",
-  "After": "if (!VitaAssetTiming.TryLoad<T>(_loader, asset.Name, source, out resultAsset))"
-}
+  {
+    "File": "ReLogic/ReLogic.Content/AssetRepository.cs",
+    "Reason": "Measure slow synchronous asset loads when Vita frame profiling is enabled",
+    "Before": "if (!_loader.TryLoad<T>(asset.Name, source, out resultAsset))",
+    "After": "if (!VitaAssetTiming.TryLoad<T>(_loader, asset.Name, source, out resultAsset))"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Measure Update phase duration without per-frame allocation",
+    "Before": "\tprotected override void Update(GameTime gameTime)\n\t{",
+    "After": "\tprotected override void Update(GameTime gameTime)\n\t{\n\t\tusing var _vitaUpdateProfile = VitaLaunch.MeasureUpdate();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Measure Draw phase duration without per-frame allocation",
+    "Before": "\tprotected override void Draw(GameTime gameTime)\n\t{",
+    "After": "\tprotected override void Draw(GameTime gameTime)\n\t{\n\t\tusing var _vitaDrawProfile = VitaLaunch.MeasureDraw();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Measure EndDraw and SwapWindow presentation phase without per-frame allocation",
+    "Before": "\tprotected override void EndDraw()\n\t{",
+    "After": "\tprotected override void EndDraw()\n\t{\n\t\tusing var _vitaEndDrawProfile = VitaLaunch.MeasureEndDraw();"
+  },
+  {
+    "File": "Terraria/Terraria/TimeLogger.cs",
+    "Reason": "Skip per-frame TimeLogger median/p90 Array.Sort when diagnostic overlay and file logging are disabled",
+    "Before": "\t\tpublic void StartNextFrame()\n\t\t{\n\t\t\tif (used[next])\n\t\t\t{\n\t\t\t\tprevious = values[next];\n\t\t\t}\n\t\t\tif (count < values.Length)\n\t\t\t{\n\t\t\t\tcount++;\n\t\t\t}\n\t\t\tnext = (next + 1) % values.Length;\n\t\t\tusedCount = 0;\n\t\t\tfor (int i = 0; i < count; i++)\n\t\t\t{\n\t\t\t\tif (used[i])\n\t\t\t\t{\n\t\t\t\t\t_sort[usedCount++] = values[i];\n\t\t\t\t}\n\t\t\t}\n\t\t\tif (usedCount > 0)\n\t\t\t{\n\t\t\t\tArray.Sort(_sort, 0, usedCount);\n\t\t\t\tmedian = Quantile(_sort, usedCount, 0.5f);\n\t\t\t\tp90 = Quantile(_sort, usedCount, 0.9f);\n\t\t\t\tmax = Quantile(_sort, usedCount, 1f);\n\t\t\t}\n\t\t\telse\n\t\t\t{\n\t\t\t\tprevious = (median = (p90 = (max = 0)));\n\t\t\t}\n\t\t\tvalues[next] = 0;\n\t\t\tused[next] = false;\n\t\t}",
+    "After": "\t\tinternal int CurrentFrameTicks => used[next] ? values[next] : 0;\n\n\t\tpublic void StartNextFrame()\n\t\t{\n\t\t\tif (used[next])\n\t\t\t{\n\t\t\t\tprevious = values[next];\n\t\t\t}\n\t\t\tif (count < values.Length)\n\t\t\t{\n\t\t\t\tcount++;\n\t\t\t}\n\t\t\tnext = (next + 1) % values.Length;\n\t\t\tif (Main.drawDiag == 2 || currentlyLogging)\n\t\t\t{\n\t\t\t\tusedCount = 0;\n\t\t\t\tfor (int i = 0; i < count; i++)\n\t\t\t\t{\n\t\t\t\t\tif (used[i])\n\t\t\t\t\t{\n\t\t\t\t\t\t_sort[usedCount++] = values[i];\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tif (usedCount > 0)\n\t\t\t\t{\n\t\t\t\t\tArray.Sort(_sort, 0, usedCount);\n\t\t\t\t\tmedian = Quantile(_sort, usedCount, 0.5f);\n\t\t\t\t\tp90 = Quantile(_sort, usedCount, 0.9f);\n\t\t\t\t\tmax = Quantile(_sort, usedCount, 1f);\n\t\t\t\t}\n\t\t\t\telse\n\t\t\t\t{\n\t\t\t\t\tprevious = (median = (p90 = (max = 0)));\n\t\t\t\t}\n\t\t\t}\n\t\t\tvalues[next] = 0;\n\t\t\tused[next] = false;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/TimeLogger.cs",
+    "Reason": "Feed VitaLaunch block profiling from TimeLogger without sorting per frame",
+    "Before": "\t\tforeach (TimeLogData entry in entries)\n\t\t{\n\t\t\tentry.StartNextFrame();\n\t\t}",
+    "After": "\t\tbool collectProfile = VitaLaunch.ProfileFrames;\n\t\tdouble tickToMs = 1000.0 / Stopwatch.Frequency;\n\t\tforeach (TimeLogData entry in entries)\n\t\t{\n\t\t\tif (collectProfile)\n\t\t\t{\n\t\t\t\tint ticks = entry.data[activeDataSeries].CurrentFrameTicks;\n\t\t\t\tif (ticks > 0)\n\t\t\t\t{\n\t\t\t\t\tVitaLaunch.RecordTimeLoggerSample(entry.name, ticks * tickToMs);\n\t\t\t\t}\n\t\t\t}\n\t\t\tentry.StartNextFrame();\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Testing/DetailedFPS.cs",
+    "Reason": "Skip DetailedFPS frame list tracking and LINQ allocations when diagnostics overlay is off",
+    "Before": "\tpublic static void StartNextFrame()\n\t{\n\t\tTimeLogger.StartNextFrame();\n\t\tFrames[newest].Finish();",
+    "After": "\tpublic static void StartNextFrame()\n\t{\n\t\tTimeLogger.StartNextFrame();\n\t\tif (Main.drawDiag == 0)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tFrames[newest].Finish();"
+  },
+  {
+    "File": "Terraria/Terraria.Testing/DetailedFPS.cs",
+    "Reason": "Skip DetailedFPS event recording when diagnostics overlay is off",
+    "Before": "\tpublic static void Begin(OperationCategory category)\n\t{\n\t\tFrames[newest].Begin(category);\n\t}\n\n\tpublic static void End()\n\t{\n\t\tTimeLogger.EndDrawFrame();\n\t\tBegin(OperationCategory.Idle);\n\t}",
+    "After": "\tpublic static void Begin(OperationCategory category)\n\t{\n\t\tif (Main.drawDiag == 0)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tFrames[newest].Begin(category);\n\t}\n\n\tpublic static void End()\n\t{\n\t\tTimeLogger.EndDrawFrame();\n\t\tif (Main.drawDiag == 0)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tBegin(OperationCategory.Idle);\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria.DataStructures/TileDrawInfo.cs",
+    "Reason": "Allow reusing TileDrawInfo across DrawSingleTile calls without clearing colorSlices",
+    "Before": "\tpublic Color finalColor;\n\n\tpublic Color colorTint;\n}",
+    "After": "\tpublic Color finalColor;\n\n\tpublic Color colorTint;\n\n\tpublic void Reset()\n\t{\n\t\ttileCache = default(Tile);\n\t\ttypeCache = 0;\n\t\ttileFrameX = 0;\n\t\ttileFrameY = 0;\n\t\tdrawTexture = null;\n\t\ttileLight = default(Color);\n\t\ttileTop = 0;\n\t\ttileWidth = 0;\n\t\ttileHeight = 0;\n\t\thalfBrickHeight = 0;\n\t\taddFrY = 0;\n\t\taddFrX = 0;\n\t\ttileSpriteEffect = SpriteEffects.None;\n\t\tglowTexture = null;\n\t\tglowSourceRect = default(Rectangle);\n\t\tglowColor = default(Color);\n\t\tfinalColor = default(Color);\n\t\tcolorTint = default(Color);\n\t}\n}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Pre-allocate _singleTileDrawInfo, row Tile cache, and O(1) guard/fast-path flag tables in TileDrawing",
+    "Before": "\tprivate int _specialTilesCount;",
+    "After": "\tprivate readonly TileDrawInfo _singleTileDrawInfo = new TileDrawInfo();\n\n\tprivate Tile[] _rowTileCache = new Tile[512];\n\n\tprivate int _rowTileCacheStartX;\n\n\tprivate int _rowTileCacheCount;\n\n\tprivate int _rowTileCacheY = -1;\n\n\tprivate static readonly bool[] _tileNeedsLightOverride = BuildTileMask(new int[] { 19, 61, 83, 84, 481, 482, 483, 541, 631, 703 });\n\n\tprivate static readonly bool[] _tileNeedsSpecialDrawPart1 = BuildTileMask(new int[] { 5, 237, 323, 395, 470, 471, 475, 520, 583, 584, 585, 586, 587, 588, 589, 596, 616, 620, 634, 698 });\n\n\tprivate static readonly bool[] _tileNeedsFlames = BuildTileMask(new int[] { 85, 144, 149, 215, 237, 270, 271, 286, 300, 302, 303, 306, 316, 317, 318, 356, 391, 548, 581, 582, 593, 594, 613, 614, 619, 646, 658, 663 });\n\n\tprivate static readonly bool[] _tileHasSpecialDrawData = BuildTileMask(new int[] { 3, 4, 5, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 24, 26, 27, 28, 31, 32, 33, 34, 36, 42, 49, 51, 52, 61, 62, 69, 71, 72, 73, 74, 77, 78, 79, 80, 81, 82, 83, 84, 85, 87, 88, 89, 90, 93, 96, 100, 101, 102, 104, 105, 106, 110, 113, 114, 115, 124, 129, 132, 133, 134, 135, 136, 137, 138, 139, 142, 143, 160, 171, 172, 173, 174, 178, 184, 185, 186, 187, 201, 205, 207, 210, 217, 218, 219, 220, 227, 228, 231, 233, 235, 238, 243, 244, 247, 254, 270, 271, 272, 275, 276, 277, 278, 279, 280, 281, 282, 283, 285, 286, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 314, 316, 317, 318, 323, 324, 326, 327, 328, 329, 330, 331, 332, 333, 336, 339, 340, 341, 342, 343, 344, 345, 349, 351, 352, 354, 355, 358, 359, 360, 361, 362, 363, 364, 372, 376, 377, 378, 379, 380, 382, 388, 389, 390, 391, 392, 393, 394, 405, 406, 410, 411, 412, 413, 414, 421, 422, 428, 441, 442, 443, 452, 453, 454, 455, 456, 457, 458, 459, 462, 463, 464, 466, 467, 468, 469, 470, 475, 476, 480, 485, 487, 488, 489, 490, 491, 493, 494, 497, 499, 505, 506, 507, 508, 509, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 532, 533, 538, 541, 542, 543, 544, 547, 548, 550, 551, 552, 553, 554, 555, 556, 558, 559, 560, 561, 564, 565, 567, 568, 569, 570, 571, 572, 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 619, 620, 621, 622, 623, 624, 629, 631, 632, 634, 636, 637, 638, 639, 640, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654, 656, 657, 658, 660, 664, 665, 692, 695, 696, 697, 698, 699, 700, 701, 703, 704, 705, 706, 708, 710, 711, 712, 713, 714, 715, 716, 719, 720, 721, 723, 724, 725, 726, 733, 739, 748, 751, 752, 753 });\n\n\tprivate byte[] _tileFastFlags;\n\n\tprivate byte[] GetTileFastFlags()\n\t{\n\t\tif (_tileFastFlags != null)\n\t\t{\n\t\t\treturn _tileFastFlags;\n\t\t}\n\t\tbyte[] flags = new byte[TileID.Count];\n\t\tfor (int i = 0; i < flags.Length; i++)\n\t\t{\n\t\t\tbyte f = 0;\n\t\t\tif (_tileHasSpecialDrawData[i] || _tileNeedsLightOverride[i] || _tileNeedsSpecialDrawPart1[i] || _tileNeedsFlames[i] || Main.tileGlowMask[i] != -1 || Main.tileFlame[i] || TileID.Sets.HasOutlines[i] || TileID.Sets.IgnoreDrawLightConditions[i] || TileID.Sets.Platforms[i] || TileID.Sets.BasicChest[i] || TileID.Sets.CritterCageLidStyle[i] >= 0 || TileID.Sets.DoNotAdjustDrawPositionBasedOnTileWidth[i])\n\t\t\t{\n\t\t\t\tf |= 1;\n\t\t\t}\n\t\t\tif (_tileSolid[i] && !TileID.Sets.NotReallySolid[i] && !TileID.Sets.IgnoresNearbyHalfbricksWhenDrawn[i])\n\t\t\t{\n\t\t\t\tf |= 2;\n\t\t\t}\n\t\t\tflags[i] = f;\n\t\t}\n\t\t_tileFastFlags = flags;\n\t\treturn flags;\n\t}\n\n\tprivate static bool[] BuildTileMask(int[] types)\n\t{\n\t\tbool[] mask = new bool[TileID.Count];\n\t\tfor (int i = 0; i < types.Length; i++)\n\t\t{\n\t\t\tint t = types[i];\n\t\t\tif (t >= 0 && t < mask.Length)\n\t\t\t{\n\t\t\t\tmask[t] = true;\n\t\t\t}\n\t\t}\n\t\treturn mask;\n\t}\n\n\tprivate Tile GetRowOrWorldTile(int tileX, int tileY)\n\t{\n\t\tif (tileY == _rowTileCacheY)\n\t\t{\n\t\t\tint idx = tileX - _rowTileCacheStartX;\n\t\t\tif ((uint)idx < (uint)_rowTileCacheCount)\n\t\t\t{\n\t\t\t\tTile cached = _rowTileCache[idx];\n\t\t\t\tif (cached != null)\n\t\t\t\t{\n\t\t\t\t\treturn cached;\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\treturn Main.tile[tileX, tileY];\n\t}\n\n\tprivate int _specialTilesCount;"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Reuse pre-allocated TileDrawInfo, passed Tile parameter, and fast-path plain solid tiles in DrawSingleTile",
+    "Before": "\tprivate void DrawSingleTile(Vector2 screenPosition, Vector2 screenOffset, int tileX, int tileY)\n\t{\n\t\tTileDrawInfo tileDrawInfo = new TileDrawInfo();\n\t\ttileDrawInfo.tileCache = Main.tile[tileX, tileY];\n\t\ttileDrawInfo.typeCache = tileDrawInfo.tileCache.type;\n\t\ttileDrawInfo.tileFrameX = tileDrawInfo.tileCache.frameX;\n\t\ttileDrawInfo.tileFrameY = tileDrawInfo.tileCache.frameY;\n\t\ttileDrawInfo.tileLight = Lighting.GetColor(tileX, tileY);\n\t\tif (tileDrawInfo.tileCache.liquid > 0 && tileDrawInfo.tileCache.type == 518)\n\t\t{\n\t\t\treturn;\n\t\t}",
+    "After": "\tprivate void DrawSingleTile(Vector2 screenPosition, Vector2 screenOffset, int tileX, int tileY, Tile tileCache)\n\t{\n\t\tif (tileCache.liquid > 0 && tileCache.type == 518)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tushort fastType = tileCache.type;\n\t\tbyte[] fastFlags = GetTileFastFlags();\n\t\tbyte typeFlags = ((uint)fastType < (uint)fastFlags.Length) ? fastFlags[fastType] : (byte)1;\n\t\tif ((typeFlags & 1) == 0 && !Lighting.NotRetro && tileCache.slope() == 0 && !tileCache.halfBrick() && tileCache.color() == 0 && !tileCache.fullbrightBlock() && !tileCache.invisibleBlock() && !tileCache.inActive() && !_perspectivePlayer.dangerSense && !_perspectivePlayer.findTreasure && !_perspectivePlayer.biomeSight)\n\t\t{\n\t\t\tColor fastLight = Lighting.GetColor(tileX, tileY);\n\t\t\tshort fastFrameX = tileCache.frameX;\n\t\t\tshort fastFrameY = tileCache.frameY;\n\t\t\tif (_isActiveAndNotPaused && (!Lighting.UpdateEveryFrame || new FastRandom(Main.TileFrameSeed).WithModifier(tileX, tileY).Next(4) == 0))\n\t\t\t{\n\t\t\t\tDrawTiles_EmitParticles(tileY, tileX, tileCache, fastType, fastFrameX, fastFrameY, fastLight);\n\t\t\t}\n\t\t\tif ((fastLight.PackedValue & 0x00FFFFFFu) == 0 && !(tileCache.wall > 0 && (tileCache.wall == 318 || tileCache.fullbrightWall())))\n\t\t\t{\n\t\t\t\tif (TileDrawingBase.DrawOwnBlacks)\n\t\t\t\t{\n\t\t\t\t\tdrawBlackHelper.DrawBlack(tileX, tileY);\n\t\t\t\t}\n\t\t\t\treturn;\n\t\t\t}\n\t\t\tif ((typeFlags & 2) == 0 || (!GetRowOrWorldTile(tileX - 1, tileY).halfBrick() && !GetRowOrWorldTile(tileX + 1, tileY).halfBrick()))\n\t\t\t{\n\t\t\t\tif ((Main.shimmerAlpha > 0f || Main.tileShine2[fastType]) && ShouldTileShine(fastType, fastFrameX))\n\t\t\t\t{\n\t\t\t\t\tfastLight = Main.shine(fastLight, fastType);\n\t\t\t\t}\n\t\t\t\tMain.tileBatch.SetLayer(Layer_Tiles, 0);\n\t\t\t\tMain.tileBatch.Draw(TextureAssets.Tile[fastType].Value, new Vector2(tileX * 16 - (int)screenPosition.X, tileY * 16 - (int)screenPosition.Y) + screenOffset, new Rectangle(fastFrameX, fastFrameY + Main.tileFrame[fastType] * 38, 16, 16), fastLight, _zero, 1f, SpriteEffects.None);\n\t\t\t\treturn;\n\t\t\t}\n\t\t}\n\t\tTileDrawInfo tileDrawInfo = _singleTileDrawInfo;\n\t\ttileDrawInfo.Reset();\n\t\ttileDrawInfo.tileCache = tileCache;\n\t\ttileDrawInfo.typeCache = tileCache.type;\n\t\ttileDrawInfo.tileFrameX = tileCache.frameX;\n\t\ttileDrawInfo.tileFrameY = tileCache.frameY;\n\t\ttileDrawInfo.tileLight = Lighting.GetColor(tileX, tileY);"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Set TileBatch layer once per DrawLiquidBehindTiles pass instead of every tile",
+    "Before": "\t\tGetScreenDrawArea(!Main.drawToScreen, out var drawOffSet, out var firstTileX, out var lastTileX, out var firstTileY, out var lastTileY);\n\t\tfor (int i = firstTileY; i < lastTileY + 4; i++)\n\t\t{\n\t\t\tfor (int j = firstTileX - 2; j < lastTileX + 2; j++)\n\t\t\t{\n\t\t\t\tTile tile = Main.tile[j, i];\n\t\t\t\tif (tile != null)\n\t\t\t\t{\n\t\t\t\t\tMain.tileBatch.SetLayer(0u, 0);\n\t\t\t\t\tDrawTile_LiquidBehindTile(solidLayer: false, waterStyleOverride, unscaledPosition, drawOffSet, j, i, tile);\n\t\t\t\t}\n\t\t\t}\n\t\t}",
+    "After": "\t\tGetScreenDrawArea(!Main.drawToScreen, out var drawOffSet, out var firstTileX, out var lastTileX, out var firstTileY, out var lastTileY);\n\t\tMain.tileBatch.SetLayer(0u, 0);\n\t\tfor (int i = firstTileY; i < lastTileY + 4; i++)\n\t\t{\n\t\t\tfor (int j = firstTileX - 2; j < lastTileX + 2; j++)\n\t\t\t{\n\t\t\t\tTile tile = Main.tile[j, i];\n\t\t\t\tif (tile != null)\n\t\t\t\t{\n\t\t\t\t\tDrawTile_LiquidBehindTile(solidLayer: false, waterStyleOverride, unscaledPosition, drawOffSet, j, i, tile);\n\t\t\t\t}\n\t\t\t}\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Set Layer_Tiles once and populate visible row Tile cache per scanline in TileDrawing.Draw",
+    "Before": "\t\t_lastPaintLookupKey = new TilePaintSystemV2.TileVariationkey\n\t\t{\n\t\t\tTileType = -1\n\t\t};\n\t\tfor (int i = firstTileY; i < lastTileY + 4; i++)\n\t\t{\n\t\t\tfor (int j = firstTileX - 2; j < lastTileX + 2; j++)\n\t\t\t{\n\t\t\t\tTile tile = Main.tile[j, i];\n\t\t\t\tif (tile == null)\n\t\t\t\t{\n\t\t\t\t\ttile = new Tile();\n\t\t\t\t\tMain.tile[j, i] = tile;\n\t\t\t\t\tMain.mapTime += 60;\n\t\t\t\t}",
+    "After": "\t\t_lastPaintLookupKey = new TilePaintSystemV2.TileVariationkey\n\t\t{\n\t\t\tTileType = -1\n\t\t};\n\t\tMain.tileBatch.SetLayer(Layer_Tiles, 0);\n\t\tint rowStartX = firstTileX - 3;\n\t\tint rowEndX = lastTileX + 2;\n\t\tint rowLen = rowEndX - rowStartX + 1;\n\t\tif (rowLen > _rowTileCache.Length)\n\t\t{\n\t\t\t_rowTileCache = new Tile[rowLen];\n\t\t}\n\t\t_rowTileCacheStartX = rowStartX;\n\t\t_rowTileCacheCount = rowLen;\n\t\tfor (int i = firstTileY; i < lastTileY + 4; i++)\n\t\t{\n\t\t\t_rowTileCacheY = i;\n\t\t\tfor (int k = 0; k < rowLen; k++)\n\t\t\t{\n\t\t\t\t_rowTileCache[k] = Main.tile[rowStartX + k, i];\n\t\t\t}\n\t\t\tfor (int j = firstTileX - 2; j < lastTileX + 2; j++)\n\t\t\t{\n\t\t\t\tint rowIdx = j - rowStartX;\n\t\t\t\tTile tile = _rowTileCache[rowIdx];\n\t\t\t\tif (tile == null)\n\t\t\t\t{\n\t\t\t\t\ttile = new Tile();\n\t\t\t\t\tMain.tile[j, i] = tile;\n\t\t\t\t\t_rowTileCache[rowIdx] = tile;\n\t\t\t\t\tMain.mapTime += 60;\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Defer Layer_LiquidBehindTiles switch into DrawTile_LiquidBehindTile only when liquid actually draws",
+    "Before": "\t\t\t\t\tif (solidLayer)\n\t\t\t\t\t{\n\t\t\t\t\t\tMain.tileBatch.SetLayer(Layer_LiquidBehindTiles, 0);\n\t\t\t\t\t\tDrawTile_LiquidBehindTile(solidLayer, waterStyleOverride, unscaledPosition, drawOffSet, j, i, tile);\n\t\t\t\t\t}\n\t\t\t\t\tMain.tileBatch.SetLayer(Layer_Tiles, 0);",
+    "After": "\t\t\t\t\tif (solidLayer)\n\t\t\t\t\t{\n\t\t\t\t\t\tDrawTile_LiquidBehindTile(solidLayer, waterStyleOverride, unscaledPosition, drawOffSet, j, i, tile);\n\t\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Pass already-fetched Tile into DrawSingleTile to avoid duplicate tile grid lookup",
+    "Before": "\t\t\t\t\tDrawSingleTile(unscaledPosition, drawOffSet, j, i);",
+    "After": "\t\t\t\t\tDrawSingleTile(unscaledPosition, drawOffSet, j, i, tile);"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Defer SetLayer and GetTileDrawTexture until after DrawSingleTile dark/invisible tile cull",
+    "Before": "\t\tGetTileDrawData(tileX, tileY, tileDrawInfo.tileCache, tileDrawInfo.typeCache, ref tileDrawInfo.tileFrameX, ref tileDrawInfo.tileFrameY, out tileDrawInfo.tileWidth, out tileDrawInfo.tileHeight, out tileDrawInfo.tileTop, out tileDrawInfo.halfBrickHeight, out tileDrawInfo.addFrX, out tileDrawInfo.addFrY, out tileDrawInfo.tileSpriteEffect, out tileDrawInfo.glowTexture, out tileDrawInfo.glowSourceRect, out tileDrawInfo.glowColor);\n\t\tif (tileDrawInfo.tileTop < 0)\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_OverTiles, 0);\n\t\t}\n\t\telse if (tileDrawInfo.tileTop + tileDrawInfo.tileHeight <= 16)\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_Tiles, 0);\n\t\t}\n\t\telse\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_BehindTiles, 0);\n\t\t}\n\t\ttileDrawInfo.drawTexture = GetTileDrawTexture(tileDrawInfo.tileCache, tileX, tileY);\n\t\tTexture2D highlightTexture = null;",
+    "After": "\t\tGetTileDrawData(tileX, tileY, tileDrawInfo.tileCache, tileDrawInfo.typeCache, ref tileDrawInfo.tileFrameX, ref tileDrawInfo.tileFrameY, out tileDrawInfo.tileWidth, out tileDrawInfo.tileHeight, out tileDrawInfo.tileTop, out tileDrawInfo.halfBrickHeight, out tileDrawInfo.addFrX, out tileDrawInfo.addFrY, out tileDrawInfo.tileSpriteEffect, out tileDrawInfo.glowTexture, out tileDrawInfo.glowSourceRect, out tileDrawInfo.glowColor);\n\t\tTexture2D highlightTexture = null;"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Set ShroomCap layer cleanly and defer tile geometry, texture, and layer setup past !flag early return",
+    "Before": "\t\t\tMain.tileBatch.Draw(TextureAssets.ShroomCap.Value, new Vector2(tileX * 16 - (int)screenPosition.X - 22, tileY * 16 - (int)screenPosition.Y - 26) + screenOffset, new Rectangle(num4 * 62, 0, 60, 42), Lighting.GetColor(tileX, tileY), _zero, 1f, tileDrawInfo.tileSpriteEffect);\n\t\t}\n\t\tRectangle rectangle = new Rectangle(tileDrawInfo.tileFrameX + tileDrawInfo.addFrX, tileDrawInfo.tileFrameY + tileDrawInfo.addFrY, tileDrawInfo.tileWidth, tileDrawInfo.tileHeight - tileDrawInfo.halfBrickHeight);\n\t\tfloat num5 = ((float)tileDrawInfo.tileWidth - 16f) / 2f;\n\t\tif (tileDrawInfo.typeCache >= 0 && TileID.Sets.DoNotAdjustDrawPositionBasedOnTileWidth[tileDrawInfo.typeCache])\n\t\t{\n\t\t\tnum5 = 0f;\n\t\t}\n\t\tVector2 vector = new Vector2((float)(tileX * 16 - (int)screenPosition.X) - num5, tileY * 16 - (int)screenPosition.Y + tileDrawInfo.tileTop + tileDrawInfo.halfBrickHeight) + screenOffset;\n\t\tif (!flag)\n\t\t{\n\t\t\treturn;\n\t\t}",
+    "After": "\t\t\tMain.tileBatch.SetLayer((tileDrawInfo.tileTop < 0) ? Layer_OverTiles : ((tileDrawInfo.tileTop + tileDrawInfo.tileHeight <= 16) ? Layer_Tiles : Layer_BehindTiles), 0);\n\t\t\tMain.tileBatch.Draw(TextureAssets.ShroomCap.Value, new Vector2(tileX * 16 - (int)screenPosition.X - 22, tileY * 16 - (int)screenPosition.Y - 26) + screenOffset, new Rectangle(num4 * 62, 0, 60, 42), Lighting.GetColor(tileX, tileY), _zero, 1f, tileDrawInfo.tileSpriteEffect);\n\t\t}\n\t\tif (!flag)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tif (tileDrawInfo.tileTop < 0)\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_OverTiles, 0);\n\t\t}\n\t\telse if (tileDrawInfo.tileTop + tileDrawInfo.tileHeight <= 16)\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_Tiles, 0);\n\t\t}\n\t\telse\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_BehindTiles, 0);\n\t\t}\n\t\ttileDrawInfo.drawTexture = GetTileDrawTexture(tileDrawInfo.tileCache, tileX, tileY);\n\t\tRectangle rectangle = new Rectangle(tileDrawInfo.tileFrameX + tileDrawInfo.addFrX, tileDrawInfo.tileFrameY + tileDrawInfo.addFrY, tileDrawInfo.tileWidth, tileDrawInfo.tileHeight - tileDrawInfo.halfBrickHeight);\n\t\tfloat num5 = ((float)tileDrawInfo.tileWidth - 16f) / 2f;\n\t\tif (tileDrawInfo.typeCache >= 0 && TileID.Sets.DoNotAdjustDrawPositionBasedOnTileWidth[tileDrawInfo.typeCache])\n\t\t{\n\t\t\tnum5 = 0f;\n\t\t}\n\t\tVector2 vector = new Vector2((float)(tileX * 16 - (int)screenPosition.X) - num5, tileY * 16 - (int)screenPosition.Y + tileDrawInfo.tileTop + tileDrawInfo.halfBrickHeight) + screenOffset;"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Skip 4 neighbor tile lookups in DrawTile_LiquidBehindTile for solid tiles that block water behind themselves",
+    "Before": "\tprivate void DrawTile_LiquidBehindTile(bool solidLayer, int waterStyleOverride, Vector2 screenPosition, Vector2 screenOffset, int tileX, int tileY, Tile tileCache)\n\t{\n\t\tint num = 0;\n\t\tint num2 = 0;\n\t\tint num3 = 0;\n\t\tint num4 = 0;\n\t\tint num5 = 0;\n\t\tint num6 = 0;\n\t\tint num7 = 0;\n\t\tint num8 = 0;\n\t\tTile tile = Main.tile[tileX + 1, tileY];\n\t\tif (tile != null && tile.type != 379)\n\t\t{\n\t\t\tnum = tile.liquid;\n\t\t\tnum2 = tile.liquidType();\n\t\t}\n\t\tTile tile2 = Main.tile[tileX - 1, tileY];\n\t\tif (tile2 != null && tile2.type != 379)\n\t\t{\n\t\t\tnum3 = tile2.liquid;\n\t\t\tnum4 = tile2.liquidType();\n\t\t}\n\t\tTile tile3 = Main.tile[tileX, tileY - 1];\n\t\tif (tile3 != null && tile3.type != 379)\n\t\t{\n\t\t\tnum5 = tile3.liquid;\n\t\t\tnum6 = tile3.liquidType();\n\t\t}\n\t\tTile tile4 = Main.tile[tileX, tileY + 1];\n\t\tif (tile4 != null && tile4.type != 379)\n\t\t{\n\t\t\tnum7 = tile4.liquid;\n\t\t\tnum8 = tile4.liquidType();\n\t\t}\n\t\tif (DebugOptions.hideWater || !tileCache.active() || tileCache.inActive() || _tileSolidTop[tileCache.type] || (tileCache.halfBrick() && (num3 > 160 || num > 160) && Main.instance.waterfallManager.CheckForWaterfall(tileX, tileY)) || (TileID.Sets.BlocksWaterDrawingBehindSelf[tileCache.type] && tileCache.slope() == 0))\n\t\t{\n\t\t\treturn;\n\t\t}",
+    "After": "\tprivate void DrawTile_LiquidBehindTile(bool solidLayer, int waterStyleOverride, Vector2 screenPosition, Vector2 screenOffset, int tileX, int tileY, Tile tileCache)\n\t{\n\t\tif (DebugOptions.hideWater || !tileCache.active() || tileCache.inActive() || _tileSolidTop[tileCache.type] || (TileID.Sets.BlocksWaterDrawingBehindSelf[tileCache.type] && tileCache.slope() == 0) || (tileCache.type == 379 && tileCache.liquid > 0))\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tint num = 0;\n\t\tint num2 = 0;\n\t\tint num3 = 0;\n\t\tint num4 = 0;\n\t\tint num5 = 0;\n\t\tint num6 = 0;\n\t\tint num7 = 0;\n\t\tint num8 = 0;\n\t\tTile tile = Main.tile[tileX + 1, tileY];\n\t\tif (tile != null && tile.type != 379)\n\t\t{\n\t\t\tnum = tile.liquid;\n\t\t\tnum2 = tile.liquidType();\n\t\t}\n\t\tTile tile2 = Main.tile[tileX - 1, tileY];\n\t\tif (tile2 != null && tile2.type != 379)\n\t\t{\n\t\t\tnum3 = tile2.liquid;\n\t\t\tnum4 = tile2.liquidType();\n\t\t}\n\t\tTile tile3 = Main.tile[tileX, tileY - 1];\n\t\tif (tile3 != null && tile3.type != 379)\n\t\t{\n\t\t\tnum5 = tile3.liquid;\n\t\t\tnum6 = tile3.liquidType();\n\t\t}\n\t\tTile tile4 = Main.tile[tileX, tileY + 1];\n\t\tif (tile4 != null && tile4.type != 379)\n\t\t{\n\t\t\tnum7 = tile4.liquid;\n\t\t\tnum8 = tile4.liquidType();\n\t\t}\n\t\tif (tileCache.halfBrick() && (num3 > 160 || num > 160) && Main.instance.waterfallManager.CheckForWaterfall(tileX, tileY))\n\t\t{\n\t\t\treturn;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Only switch to Layer_LiquidBehindTiles when DrawTile_LiquidBehindTile emits liquid vertices",
+    "Before": "\t\tif (tileCache.active() && (Main.tileSolidTop[tileCache.type] || !Main.tileSolid[tileCache.type]))\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tif ((!flag3 || !(flag || flag2)) && !(flag4 && flag3))",
+    "After": "\t\tif (tileCache.active() && (Main.tileSolidTop[tileCache.type] || !Main.tileSolid[tileCache.type]))\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tif (solidLayer)\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_LiquidBehindTiles, 0);\n\t\t}\n\t\tif ((!flag3 || !(flag || flag2)) && !(flag4 && flag3))"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Restore Layer_Tiles after emitting liquid behind tile in solidLayer",
+    "Before": "\t\tDrawPartialLiquid(!solidLayer, tileCache, ref position, ref liquidSize, num10, ref colors);\n\t}",
+    "After": "\t\tDrawPartialLiquid(!solidLayer, tileCache, ref position, ref liquidSize, num10, ref colors);\n\t\tif (solidLayer)\n\t\t{\n\t\t\tMain.tileBatch.SetLayer(Layer_Tiles, 0);\n\t\t}\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Remove unused Lighting.GetColor call in GetTileDrawData hot path",
+    "Before": "\t\tglowSourceRect = Rectangle.Empty;\n\t\tglowColor = Color.Transparent;\n\t\tColor color = Lighting.GetColor(x, y);\n\t\tswitch (typeCache)",
+    "After": "\t\tglowSourceRect = Rectangle.Empty;\n\t\tglowColor = Color.Transparent;\n\t\tswitch (typeCache)"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Fetch Lighting.GetColor only for cases 637 and 638 in GetTileDrawData",
+    "Before": "\t\tcase 637:\n\t\t\tglowTexture = GetTileDrawTexture(tileCache, x, y);\n\t\t\tglowSourceRect = new Rectangle(tileFrameX + addFrX, tileFrameY + addFrY, tileWidth, tileHeight);\n\t\t\tglowColor = Color.Lerp(Color.White, color, 0.75f);\n\t\t\tbreak;\n\t\tcase 638:\n\t\t\tglowTexture = TextureAssets.GlowMask[327].Value;\n\t\t\tglowSourceRect = new Rectangle(tileFrameX + addFrX, tileFrameY + addFrY, tileWidth, tileHeight - halfBrickHeight);\n\t\t\tglowColor = Color.Lerp(Color.White, color, 0.75f);\n\t\t\tbreak;",
+    "After": "\t\tcase 637:\n\t\t\tglowTexture = GetTileDrawTexture(tileCache, x, y);\n\t\t\tglowSourceRect = new Rectangle(tileFrameX + addFrX, tileFrameY + addFrY, tileWidth, tileHeight);\n\t\t\tglowColor = Color.Lerp(Color.White, Lighting.GetColor(x, y), 0.75f);\n\t\t\tbreak;\n\t\tcase 638:\n\t\t\tglowTexture = TextureAssets.GlowMask[327].Value;\n\t\t\tglowSourceRect = new Rectangle(tileFrameX + addFrX, tileFrameY + addFrY, tileWidth, tileHeight - halfBrickHeight);\n\t\t\tglowColor = Color.Lerp(Color.White, Lighting.GetColor(x, y), 0.75f);\n\t\t\tbreak;"
+  },
+  {
+    "File": "ReLogic/ReLogic.Threading/FastParallel.cs",
+    "Reason": "Default ForceTasksOnCallingThread on Vita and fast-path single-thread FastParallel.For without CountdownEvent/RangeTask/spinlock",
+    "Before": "\tstatic FastParallel()\n\t{\n\t\tForceTasksOnCallingThread = false;\n\t}\n\n\tpublic static void For(int fromInclusive, int toExclusive, ParallelForAction callback, object context = null)\n\t{\n\t\tint num = toExclusive - fromInclusive;\n\t\tif (num == 0)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tint num2 = Math.Min(Math.Max(1, Environment.ProcessorCount + 1 - 1 - 1), num);\n\t\tif (ForceTasksOnCallingThread)\n\t\t{\n\t\t\tnum2 = 1;\n\t\t}",
+    "After": "\tstatic FastParallel()\n\t{\n\t\tForceTasksOnCallingThread = true;\n\t}\n\n\tpublic static void For(int fromInclusive, int toExclusive, ParallelForAction callback, object context = null)\n\t{\n\t\tint num = toExclusive - fromInclusive;\n\t\tif (num <= 0)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tif (ForceTasksOnCallingThread || num == 1)\n\t\t{\n\t\t\tcallback(fromInclusive, toExclusive, context);\n\t\t\treturn;\n\t\t}\n\t\tint num2 = Math.Min(Math.Max(1, Environment.ProcessorCount + 1 - 1 - 1), num);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Light/LegacyLighting.cs",
+    "Reason": "Remove dead Main.tile[m,n] lookup and null materialization in PreRenderPhase",
+    "Before": "\t\t\t\tTile tile = Main.tile[m, n];\n\t\t\t\tif (tile == null)\n\t\t\t\t{\n\t\t\t\t\ttile = new Tile();\n\t\t\t\t\tMain.tile[m, n] = tile;\n\t\t\t\t}\n\t\t\t\t_lightMap.GetLight(m - num, n - num3, out var color);",
+    "After": "\t\t\t\t_lightMap.GetLight(m - num, n - num3, out var color);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Light/TileLightScanner.cs",
+    "Reason": "Eliminate delegate closure, redundant null neighbor checks, and duplicate Main.tile lookups in TileLightScanner.ExportTo",
+    "Before": "\tpublic void ExportTo(Rectangle area, LightMap outputMap, TileLightScannerOptions options)\n\t{\n\t\t_drawInvisibleWalls = options.DrawInvisibleWalls;\n\t\tFastParallel.For(area.Left, area.Right, delegate(int start, int end, object context)\n\t\t{\n\t\t\tfor (int i = start; i < end; i++)\n\t\t\t{\n\t\t\t\tfor (int j = area.Top; j < area.Bottom; j++)\n\t\t\t\t{\n\t\t\t\t\tif (IsTileNullOrTouchingNull(i, j))\n\t\t\t\t\t{\n\t\t\t\t\t\toutputMap.SetMaskAt(i - area.X, j - area.Y, LightMaskMode.None);\n\t\t\t\t\t\toutputMap[i - area.X, j - area.Y] = Vector3.Zero;\n\t\t\t\t\t}\n\t\t\t\t\telse\n\t\t\t\t\t{\n\t\t\t\t\t\tLightMaskMode tileMask = GetTileMask(Main.tile[i, j]);\n\t\t\t\t\t\toutputMap.SetMaskAt(i - area.X, j - area.Y, tileMask);\n\t\t\t\t\t\tGetTileLight(i, j, out var outputColor);\n\t\t\t\t\t\toutputMap[i - area.X, j - area.Y] = outputColor;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t});\n\t}",
+    "After": "\tpublic void ExportTo(Rectangle area, LightMap outputMap, TileLightScannerOptions options)\n\t{\n\t\t_drawInvisibleWalls = options.DrawInvisibleWalls;\n\t\tif (FastParallel.ForceTasksOnCallingThread)\n\t\t{\n\t\t\tExportRange(area.Left, area.Right, area, outputMap);\n\t\t\treturn;\n\t\t}\n\t\tFastParallel.For(area.Left, area.Right, delegate(int start, int end, object context)\n\t\t{\n\t\t\tExportRange(start, end, area, outputMap);\n\t\t});\n\t}\n\n\tprivate void ExportRange(int start, int end, Rectangle area, LightMap outputMap)\n\t{\n\t\tbool areaSafe = area.Left >= 1 && area.Right <= Main.maxTilesX - 1 && area.Top >= 1 && area.Bottom <= Main.maxTilesY - 1;\n\t\tbool singlePlayerSafe = areaSafe && Main.netMode == 0;\n\t\tfor (int i = start; i < end; i++)\n\t\t{\n\t\t\tint mapX = i - area.X;\n\t\t\tbool colInWorld = areaSafe || (i >= 1 && i < Main.maxTilesX - 1);\n\t\t\tfor (int j = area.Top; j < area.Bottom; j++)\n\t\t\t{\n\t\t\t\tTile tile = (colInWorld && (areaSafe || (j >= 1 && j < Main.maxTilesY - 1))) ? Main.tile[i, j] : null;\n\t\t\t\tif (tile == null || (!singlePlayerSafe && (Main.tile[i + 1, j] == null || Main.tile[i - 1, j] == null || Main.tile[i, j - 1] == null || Main.tile[i, j + 1] == null)))\n\t\t\t\t{\n\t\t\t\t\toutputMap.SetMaskAt(mapX, j - area.Y, LightMaskMode.None);\n\t\t\t\t\toutputMap[mapX, j - area.Y] = Vector3.Zero;\n\t\t\t\t}\n\t\t\t\telse\n\t\t\t\t{\n\t\t\t\t\tLightMaskMode tileMask = GetTileMask(tile);\n\t\t\t\t\toutputMap.SetMaskAt(mapX, j - area.Y, tileMask);\n\t\t\t\t\tGetTileLight(i, j, tile, out var outputColor);\n\t\t\t\t\toutputMap[mapX, j - area.Y] = outputColor;\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Light/TileLightScanner.cs",
+    "Reason": "Add private GetTileLight overload accepting pre-fetched Tile",
+    "Before": "\tpublic void GetTileLight(int x, int y, out Vector3 outputColor)\n\t{\n\t\toutputColor = Vector3.Zero;\n\t\tTile tile = Main.tile[x, y];",
+    "After": "\tpublic void GetTileLight(int x, int y, out Vector3 outputColor)\n\t{\n\t\tGetTileLight(x, y, Main.tile[x, y], out outputColor);\n\t}\n\n\tprivate void GetTileLight(int x, int y, Tile tile, out Vector3 outputColor)\n\t{\n\t\toutputColor = Vector3.Zero;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Convert RandomSwap from heap class to value struct to avoid 15+ allocations per frame",
+    "Before": "\tprivate class RandomSwap : IDisposable",
+    "After": "\tpublic struct RandomSwap : IDisposable"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Return concrete RandomSwap struct from SwapRandom so callers avoid boxing",
+    "Before": "\tpublic static IDisposable SwapRandom(string key)",
+    "After": "\tpublic static RandomSwap SwapRandom(string key)"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Measure per-layer DrawInterface durations when Vita frame profiling is enabled",
+    "Before": "\t\tusing (List<GameInterfaceLayer>.Enumerator enumerator = _gameInterfaceLayers.GetEnumerator())\n\t\t{\n\t\t\twhile (enumerator.MoveNext() && enumerator.Current.Draw())\n\t\t\t{\n\t\t\t}\n\t\t}",
+    "After": "\t\tbool profileUi = VitaLaunch.ProfileFrames;\n\t\tdouble uiTickToMs = profileUi ? (1000.0 / System.Diagnostics.Stopwatch.Frequency) : 0.0;\n\t\tusing (List<GameInterfaceLayer>.Enumerator enumerator = _gameInterfaceLayers.GetEnumerator())\n\t\t{\n\t\t\twhile (enumerator.MoveNext())\n\t\t\t{\n\t\t\t\tGameInterfaceLayer layer = enumerator.Current;\n\t\t\t\tlong uiStart = profileUi ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;\n\t\t\t\tbool keepGoing = layer.Draw();\n\t\t\t\tif (profileUi)\n\t\t\t\t{\n\t\t\t\t\tVitaLaunch.RecordUiLayerSample(layer.Name, (System.Diagnostics.Stopwatch.GetTimestamp() - uiStart) * uiTickToMs);\n\t\t\t\t}\n\t\t\t\tif (!keepGoing)\n\t\t\t\t{\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t}\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Stop scanning remaining inactive player slots in CheckForHousesNearAPlayer once selected active player is processed",
+    "Before": "\t\t\tfor (int j = 0; j < 300; j++)\n\t\t\t{\n\t\t\t\tPoint point = Main.rand.NextFromRectangle(tileRectangle);\n\t\t\t\tif (Main.wallHouse[Main.tile[point.X, point.Y].wall])\n\t\t\t\t{\n\t\t\t\t\tbool flag = Main.tileSolid[379];\n\t\t\t\t\tMain.tileSolid[379] = true;\n\t\t\t\t\tSpawnTownNPC(point.X, point.Y, canSpawnNewTownNPC: false);\n\t\t\t\t\tMain.tileSolid[379] = flag;\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t}\n\t\t}",
+    "After": "\t\t\tfor (int j = 0; j < 300; j++)\n\t\t\t{\n\t\t\t\tPoint point = Main.rand.NextFromRectangle(tileRectangle);\n\t\t\t\tif (Main.wallHouse[Main.tile[point.X, point.Y].wall])\n\t\t\t\t{\n\t\t\t\t\tbool flag = Main.tileSolid[379];\n\t\t\t\t\tMain.tileSolid[379] = true;\n\t\t\t\t\tSpawnTownNPC(point.X, point.Y, canSpawnNewTownNPC: false);\n\t\t\t\t\tMain.tileSolid[379] = flag;\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t}\n\t\t\treturn;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Clear row Tile cache active Y at end of TileDrawing.Draw scan",
+    "Before": "\t\tdrawBlackHelper.EndStrip();\n\t\tRestartLayeredBatch();",
+    "After": "\t\t_rowTileCacheY = -1;\n\t\tdrawBlackHelper.EndStrip();\n\t\tRestartLayeredBatch();"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Guard DrawTiles_GetLightOverride and CacheSpecialDraws_Part1/2 by tile type in DrawSingleTile",
+    "Before": "\t\ttileDrawInfo.tileLight = DrawTiles_GetLightOverride(tileY, tileX, tileDrawInfo.tileCache, tileDrawInfo.typeCache, tileDrawInfo.tileFrameX, tileDrawInfo.tileFrameY, tileDrawInfo.tileLight);\n\t\tbool flag = false;\n\t\tif (tileDrawInfo.glowTexture != null || Main.tileGlowMask[tileDrawInfo.typeCache] != -1 || Main.tileFlame[tileDrawInfo.typeCache])\n\t\t{\n\t\t\tflag = true;\n\t\t}\n\t\tif (tileDrawInfo.tileLight.R >= 1 || tileDrawInfo.tileLight.G >= 1 || tileDrawInfo.tileLight.B >= 1 || TileID.Sets.IgnoreDrawLightConditions[tileDrawInfo.typeCache])\n\t\t{\n\t\t\tflag = true;\n\t\t}\n\t\tif (tileDrawInfo.tileCache.wall > 0 && (tileDrawInfo.tileCache.wall == 318 || tileDrawInfo.tileCache.fullbrightWall()))\n\t\t{\n\t\t\tflag = true;\n\t\t}\n\t\tbool flag2 = IsVisible(tileDrawInfo.tileCache);\n\t\tif (!flag2)\n\t\t{\n\t\t\tflag = false;\n\t\t}\n\t\tif (!flag && flag2 && TileDrawingBase.DrawOwnBlacks)\n\t\t{\n\t\t\tdrawBlackHelper.DrawBlack(tileX, tileY);\n\t\t}\n\t\tCacheSpecialDraws_Part1(tileX, tileY, tileDrawInfo.typeCache, tileDrawInfo.tileFrameX, tileDrawInfo.tileFrameY, !flag);\n\t\tCacheSpecialDraws_Part2(tileX, tileY, tileDrawInfo);",
+    "After": "\t\tif (tileDrawInfo.tileCache.fullbrightBlock() || ((uint)tileDrawInfo.typeCache < (uint)_tileNeedsLightOverride.Length && _tileNeedsLightOverride[tileDrawInfo.typeCache]))\n\t\t{\n\t\t\ttileDrawInfo.tileLight = DrawTiles_GetLightOverride(tileY, tileX, tileDrawInfo.tileCache, tileDrawInfo.typeCache, tileDrawInfo.tileFrameX, tileDrawInfo.tileFrameY, tileDrawInfo.tileLight);\n\t\t}\n\t\tbool flag = false;\n\t\tif (tileDrawInfo.glowTexture != null || Main.tileGlowMask[tileDrawInfo.typeCache] != -1 || Main.tileFlame[tileDrawInfo.typeCache])\n\t\t{\n\t\t\tflag = true;\n\t\t}\n\t\tif (tileDrawInfo.tileLight.R >= 1 || tileDrawInfo.tileLight.G >= 1 || tileDrawInfo.tileLight.B >= 1 || TileID.Sets.IgnoreDrawLightConditions[tileDrawInfo.typeCache])\n\t\t{\n\t\t\tflag = true;\n\t\t}\n\t\tif (tileDrawInfo.tileCache.wall > 0 && (tileDrawInfo.tileCache.wall == 318 || tileDrawInfo.tileCache.fullbrightWall()))\n\t\t{\n\t\t\tflag = true;\n\t\t}\n\t\tbool flag2 = IsVisible(tileDrawInfo.tileCache);\n\t\tif (!flag2)\n\t\t{\n\t\t\tflag = false;\n\t\t}\n\t\tif (!flag && flag2 && TileDrawingBase.DrawOwnBlacks)\n\t\t{\n\t\t\tdrawBlackHelper.DrawBlack(tileX, tileY);\n\t\t}\n\t\tif ((uint)tileDrawInfo.typeCache < (uint)_tileNeedsSpecialDrawPart1.Length && _tileNeedsSpecialDrawPart1[tileDrawInfo.typeCache])\n\t\t{\n\t\t\tCacheSpecialDraws_Part1(tileX, tileY, tileDrawInfo.typeCache, tileDrawInfo.tileFrameX, tileDrawInfo.tileFrameY, !flag);\n\t\t}\n\t\tif (((uint)tileDrawInfo.typeCache < (uint)TileID.Sets.BasicChest.Length && TileID.Sets.BasicChest[tileDrawInfo.typeCache]) || tileDrawInfo.typeCache == 378)\n\t\t{\n\t\t\tCacheSpecialDraws_Part2(tileX, tileY, tileDrawInfo);\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Use cached row tiles for left/right halfBrick neighbor checks in DrawBasicTile",
+    "Before": "\t\tif (flag2 && !TileID.Sets.Platforms[drawData.typeCache] && !TileID.Sets.IgnoresNearbyHalfbricksWhenDrawn[drawData.typeCache] && _tileSolid[drawData.typeCache] && !TileID.Sets.NotReallySolid[drawData.typeCache] && !drawData.tileCache.halfBrick() && (Main.tile[tileX - 1, tileY].halfBrick() || Main.tile[tileX + 1, tileY].halfBrick()))\n\t\t{\n\t\t\tif (Main.tile[tileX - 1, tileY].halfBrick() && Main.tile[tileX + 1, tileY].halfBrick())\n\t\t\t{\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition + new Vector2(0f, 8f), new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.addFrY + drawData.tileFrameY + 8, drawData.tileWidth, 8), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tRectangle sourceRectangle3 = new Rectangle(126 + drawData.addFrX, drawData.addFrY, 16, 8);\n\t\t\t\tif (Main.tile[tileX, tileY - 1].active() && !Main.tile[tileX, tileY - 1].bottomSlope() && Main.tile[tileX, tileY - 1].type == drawData.typeCache)\n\t\t\t\t{\n\t\t\t\t\tsourceRectangle3 = new Rectangle(90 + drawData.addFrX, drawData.addFrY, 16, 8);\n\t\t\t\t}\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition, sourceRectangle3, drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t}\n\t\t\telse if (Main.tile[tileX - 1, tileY].halfBrick())\n\t\t\t{\n\t\t\t\tint num8 = 4;\n\t\t\t\tif (TileID.Sets.AllBlocksWithSmoothBordersToResolveHalfBlockIssue[drawData.typeCache])\n\t\t\t\t{\n\t\t\t\t\tnum8 = 2;\n\t\t\t\t}\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition + new Vector2(0f, 8f), new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.addFrY + drawData.tileFrameY + 8, drawData.tileWidth, 8), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition + new Vector2(num8, 0f), new Rectangle(drawData.tileFrameX + num8 + drawData.addFrX, drawData.addFrY + drawData.tileFrameY, drawData.tileWidth - num8, drawData.tileHeight), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition, new Rectangle(144 + drawData.addFrX, drawData.addFrY, num8, 8), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tif (num8 == 2)\n\t\t\t\t{\n\t\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition, new Rectangle(148 + drawData.addFrX, drawData.addFrY, 2, 2), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\t}\n\t\t\t}\n\t\t\telse if (Main.tile[tileX + 1, tileY].halfBrick())",
+    "After": "\t\tif (flag2 && !TileID.Sets.Platforms[drawData.typeCache] && !TileID.Sets.IgnoresNearbyHalfbricksWhenDrawn[drawData.typeCache] && _tileSolid[drawData.typeCache] && !TileID.Sets.NotReallySolid[drawData.typeCache] && !drawData.tileCache.halfBrick() && (GetRowOrWorldTile(tileX - 1, tileY).halfBrick() || GetRowOrWorldTile(tileX + 1, tileY).halfBrick()))\n\t\t{\n\t\t\tbool leftHalf = GetRowOrWorldTile(tileX - 1, tileY).halfBrick();\n\t\t\tbool rightHalf = GetRowOrWorldTile(tileX + 1, tileY).halfBrick();\n\t\t\tif (leftHalf && rightHalf)\n\t\t\t{\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition + new Vector2(0f, 8f), new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.addFrY + drawData.tileFrameY + 8, drawData.tileWidth, 8), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tRectangle sourceRectangle3 = new Rectangle(126 + drawData.addFrX, drawData.addFrY, 16, 8);\n\t\t\t\tif (Main.tile[tileX, tileY - 1].active() && !Main.tile[tileX, tileY - 1].bottomSlope() && Main.tile[tileX, tileY - 1].type == drawData.typeCache)\n\t\t\t\t{\n\t\t\t\t\tsourceRectangle3 = new Rectangle(90 + drawData.addFrX, drawData.addFrY, 16, 8);\n\t\t\t\t}\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition, sourceRectangle3, drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t}\n\t\t\telse if (leftHalf)\n\t\t\t{\n\t\t\t\tint num8 = 4;\n\t\t\t\tif (TileID.Sets.AllBlocksWithSmoothBordersToResolveHalfBlockIssue[drawData.typeCache])\n\t\t\t\t{\n\t\t\t\t\tnum8 = 2;\n\t\t\t\t}\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition + new Vector2(0f, 8f), new Rectangle(drawData.tileFrameX + drawData.addFrX, drawData.addFrY + drawData.tileFrameY + 8, drawData.tileWidth, 8), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition + new Vector2(num8, 0f), new Rectangle(drawData.tileFrameX + num8 + drawData.addFrX, drawData.addFrY + drawData.tileFrameY, drawData.tileWidth - num8, drawData.tileHeight), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition, new Rectangle(144 + drawData.addFrX, drawData.addFrY, num8, 8), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\tif (num8 == 2)\n\t\t\t\t{\n\t\t\t\t\tMain.tileBatch.Draw(drawData.drawTexture, normalTilePosition, new Rectangle(148 + drawData.addFrX, drawData.addFrY, 2, 2), drawData.finalColor, _zero, 1f, drawData.tileSpriteEffect);\n\t\t\t\t}\n\t\t\t}\n\t\t\telse if (rightHalf)"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Guard DrawSingleTile_Flames by O(1) type table before scanning 28 flame type branches",
+    "Before": "\t\tDrawSingleTile_Flames(screenPosition, screenOffset, tileX, tileY, drawData);\n\t}\n\n\tprivate int GetPalmTreeBiome",
+    "After": "\t\tif (((uint)drawData.typeCache < (uint)_tileNeedsFlames.Length && _tileNeedsFlames[drawData.typeCache]) || Main.tileFlame[drawData.typeCache])\n\t\t{\n\t\t\tDrawSingleTile_Flames(screenPosition, screenOffset, tileX, tileY, drawData);\n\t\t}\n\t}\n\n\tprivate int GetPalmTreeBiome"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Light/LegacyLighting.cs",
+    "Reason": "Add zero-Vector3 packed GetColorPacked helper for Lighting.GetColor hot path",
+    "Before": "\tpublic Vector3 GetColor(int x, int y)\n\t{\n\t\tif (x < _expandedRectLeft || x >= _expandedRectRight || y < _expandedRectTop || y >= _expandedRectBottom)\n\t\t{\n\t\t\treturn Vector3.Zero;\n\t\t}\n\t\tLightingState lightingState = _states[x - _expandedRectLeft][y - _expandedRectTop];\n\t\treturn new Vector3(lightingState.R, lightingState.G, lightingState.B);\n\t}",
+    "After": "\tpublic Vector3 GetColor(int x, int y)\n\t{\n\t\tif (x < _expandedRectLeft || x >= _expandedRectRight || y < _expandedRectTop || y >= _expandedRectBottom)\n\t\t{\n\t\t\treturn Vector3.Zero;\n\t\t}\n\t\tLightingState lightingState = _states[x - _expandedRectLeft][y - _expandedRectTop];\n\t\treturn new Vector3(lightingState.R, lightingState.G, lightingState.B);\n\t}\n\n\tinternal Microsoft.Xna.Framework.Color GetColorPacked(int x, int y, float globalBrightness)\n\t{\n\t\tif (x < _expandedRectLeft || x >= _expandedRectRight || y < _expandedRectTop || y >= _expandedRectBottom)\n\t\t{\n\t\t\treturn Microsoft.Xna.Framework.Color.Black;\n\t\t}\n\t\tLightingState lightingState = _states[x - _expandedRectLeft][y - _expandedRectTop];\n\t\tfloat scale = globalBrightness * 255f;\n\t\tint r = (int)(lightingState.R * scale);\n\t\tint g = (int)(lightingState.G * scale);\n\t\tint b = (int)(lightingState.B * scale);\n\t\tif (r > 255) r = 255;\n\t\tif (g > 255) g = 255;\n\t\tif (b > 255) b = 255;\n\t\tMicrosoft.Xna.Framework.Color result = default(Microsoft.Xna.Framework.Color);\n\t\tresult.PackedValue = (uint)(r | (g << 8) | (b << 16) | -16777216);\n\t\treturn result;\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Lighting.cs",
+    "Reason": "Bypass ILightingEngine virtual interface and Vector3 return in Lighting.GetColor when LegacyEngine is active",
+    "Before": "\tpublic static Color GetColor(int x, int y)\n\t{\n\t\tif (Main.gameMenu)\n\t\t{\n\t\t\treturn Color.White;\n\t\t}\n\t\tColor result = default(Color);",
+    "After": "\tpublic static Color GetColor(int x, int y)\n\t{\n\t\tif (Main.gameMenu)\n\t\t{\n\t\t\treturn Color.White;\n\t\t}\n\t\tif (_activeEngine == LegacyEngine)\n\t\t{\n\t\t\treturn LegacyEngine.GetColorPacked(x, y, GlobalBrightness);\n\t\t}\n\t\tColor result = default(Color);"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics.Light/LegacyLighting.cs",
+    "Reason": "Tighten Trippy/Retro offscreen lighting margin from 23 to 16 tiles to reduce LightingInit spikes and swipe cost",
+    "Before": "\t\telse\n\t\t{\n\t\t\t_offScreenTiles2 = 18;\n\t\t\tLighting.OffScreenTiles = 23;\n\t\t}",
+    "After": "\t\telse\n\t\t{\n\t\t\t_offScreenTiles2 = 12;\n\t\t\tLighting.OffScreenTiles = 16;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Skip float division and bit repacking in GetFinalLight when colorTint is White",
+    "Before": "\tprivate static Color GetFinalLight(Tile tileCache, ushort typeCache, Color tileLight, Color tint)\n\t{\n\t\tint num = (int)((float)(tileLight.R * tint.R) / 255f);\n\t\tint num2 = (int)((float)(tileLight.G * tint.G) / 255f);\n\t\tint num3 = (int)((float)(tileLight.B * tint.B) / 255f);\n\t\tif (num > 255)\n\t\t{\n\t\t\tnum = 255;\n\t\t}\n\t\tif (num2 > 255)\n\t\t{\n\t\t\tnum2 = 255;\n\t\t}\n\t\tif (num3 > 255)\n\t\t{\n\t\t\tnum3 = 255;\n\t\t}\n\t\tnum3 <<= 16;\n\t\tnum2 <<= 8;\n\t\ttileLight.PackedValue = (uint)(num | num2 | num3 | -16777216);",
+    "After": "\tprivate static Color GetFinalLight(Tile tileCache, ushort typeCache, Color tileLight, Color tint)\n\t{\n\t\tif (tint.PackedValue != uint.MaxValue)\n\t\t{\n\t\t\tint num = (int)((float)(tileLight.R * tint.R) / 255f);\n\t\t\tint num2 = (int)((float)(tileLight.G * tint.G) / 255f);\n\t\t\tint num3 = (int)((float)(tileLight.B * tint.B) / 255f);\n\t\t\tif (num > 255)\n\t\t\t{\n\t\t\t\tnum = 255;\n\t\t\t}\n\t\t\tif (num2 > 255)\n\t\t\t{\n\t\t\t\tnum2 = 255;\n\t\t\t}\n\t\t\tif (num3 > 255)\n\t\t\t{\n\t\t\t\tnum3 = 255;\n\t\t\t}\n\t\t\tnum3 <<= 16;\n\t\t\tnum2 <<= 8;\n\t\t\ttileLight.PackedValue = (uint)(num | num2 | num3 | -16777216);\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.Drawing/TileDrawing.cs",
+    "Reason": "Fast-path unpainted common textures in GetTileDrawTexture without constructing TileVariationkey",
+    "Before": "\tpublic Texture2D GetTileDrawTexture(Tile tile, int tileX, int tileY)\n\t{\n\t\tTilePaintSystemV2.TileVariationkey key = new TilePaintSystemV2.TileVariationkey",
+    "After": "\tpublic Texture2D GetTileDrawTexture(Tile tile, int tileX, int tileY)\n\t{\n\t\tushort tileType = tile.type;\n\t\tbyte paintColor = tile.color();\n\t\tif (paintColor == 0 && tileType != 5 && tileType != 323 && tileType != 83 && TextureAssets.Tile[tileType].IsLoaded)\n\t\t{\n\t\t\treturn TextureAssets.Tile[tileType].Value;\n\t\t}\n\t\tTilePaintSystemV2.TileVariationkey key = new TilePaintSystemV2.TileVariationkey"
+  },
+  {
+    "File": "Terraria/Terraria.UI/GameInterfaceLayer.cs",
+    "Reason": "Allow non-drawing logic GameInterfaceLayers to skip empty SpriteBatch Begin/End flushes",
+    "Before": "\tpublic InterfaceScaleType ScaleType;\n\n\tpublic GameInterfaceLayer(string name, InterfaceScaleType scaleType)",
+    "After": "\tpublic InterfaceScaleType ScaleType;\n\n\tinternal bool NeedsSpriteBatch = true;\n\n\tpublic GameInterfaceLayer(string name, InterfaceScaleType scaleType)"
+  },
+  {
+    "File": "Terraria/Terraria.UI/GameInterfaceLayer.cs",
+    "Reason": "Skip SpriteBatch Begin/End when NeedsSpriteBatch is false",
+    "Before": "\t\tbool result = false;\n\t\tMain.spriteBatch.Begin(SpriteSortMode.Deferred, null, null, null, null, null, transformMatrix);\n\t\ttry\n\t\t{\n\t\t\tresult = DrawSelf();\n\t\t}\n\t\tcatch (Exception e)\n\t\t{\n\t\t\tTimeLogger.DrawException(e);\n\t\t}\n\t\tMain.spriteBatch.End();\n\t\treturn result;",
+    "After": "\t\tbool result = false;\n\t\tif (!NeedsSpriteBatch)\n\t\t{\n\t\t\ttry\n\t\t\t{\n\t\t\t\tresult = DrawSelf();\n\t\t\t}\n\t\t\tcatch (Exception e)\n\t\t\t{\n\t\t\t\tTimeLogger.DrawException(e);\n\t\t\t}\n\t\t\treturn result;\n\t\t}\n\t\tMain.spriteBatch.Begin(SpriteSortMode.Deferred, null, null, null, null, null, transformMatrix);\n\t\ttry\n\t\t{\n\t\t\tresult = DrawSelf();\n\t\t}\n\t\tcatch (Exception e)\n\t\t{\n\t\t\tTimeLogger.DrawException(e);\n\t\t}\n\t\tMain.spriteBatch.End();\n\t\treturn result;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Mark pure-logic and empty interface layers with NeedsSpriteBatch=false",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 1\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_0_InterfaceLogic1();\n\t\t\t\t\treturn true;\n\t\t\t\t}),",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 1\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_0_InterfaceLogic1();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t},"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Mark Hide UI Toggle, Interface Logic 2/3/4, and empty Debug Stuff with NeedsSpriteBatch=false",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Hide UI Toggle\", DrawInterface_8_CheckF11UIHideToggle, InterfaceScaleType.UI),",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Hide UI Toggle\", DrawInterface_8_CheckF11UIHideToggle, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t},"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Mark Interface Logic 2 with NeedsSpriteBatch=false",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 2\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_24_InterfaceLogic2();\n\t\t\t\t\treturn true;\n\t\t\t\t}),",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 2\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_24_InterfaceLogic2();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t},"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Mark Interface Logic 3 with NeedsSpriteBatch=false",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 3\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_26_InterfaceLogic3();\n\t\t\t\t\treturn true;\n\t\t\t\t}),",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 3\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_26_InterfaceLogic3();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t},"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Mark empty Debug Stuff layer with NeedsSpriteBatch=false",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Debug Stuff\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_37_DebugStuff();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI),",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Debug Stuff\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_37_DebugStuff();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t},"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Mark Interface Logic 4 with NeedsSpriteBatch=false",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 4\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_41_InterfaceLogic4();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Interface Logic 4\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_41_InterfaceLogic4();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip redundant SpriteBatch End/Begin in DrawPendingMouseText when no mouse text is active",
+    "Before": "\tprivate static void DrawPendingMouseText()\n\t{\n\t\tDrawGamepadInstructions();\n\t\tspriteBatch.End();\n\t\tspriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullCounterClockwise, null, UIScaleMatrix);\n\t\tif (instance._mouseTextCache.isValid)\n\t\t{\n\t\t\tinstance.MouseTextInner(instance._mouseTextCache);\n\t\t\tif (!mapFullscreen)\n\t\t\t{\n\t\t\t\tDrawInterface_36_Cursor();\n\t\t\t}\n\t\t\tinstance._mouseTextCache.noOverride = false;\n\t\t}\n\t}",
+    "After": "\tprivate static void DrawPendingMouseText()\n\t{\n\t\tDrawGamepadInstructions();\n\t\tif (instance._mouseTextCache.isValid)\n\t\t{\n\t\t\tspriteBatch.End();\n\t\t\tspriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullCounterClockwise, null, UIScaleMatrix);\n\t\t\tinstance.MouseTextInner(instance._mouseTextCache);\n\t\t\tif (!mapFullscreen)\n\t\t\t{\n\t\t\t\tDrawInterface_36_Cursor();\n\t\t\t}\n\t\t\tinstance._mouseTextCache.noOverride = false;\n\t\t}\n\t}"
+  }
 ]

@@ -9,6 +9,7 @@
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/threadmgr.h>
 #include <psp2/power.h>
 #include <sys/stat.h>
 
@@ -28,6 +29,9 @@ extern const unsigned char vita_faudio_symbols[];
 extern const char *vita_sdl_base_path;
 static int trace_graphics;
 static int profile_memory;
+static unsigned blit_calls;
+static unsigned blit_skipped;
+static SceUInt64 blit_us;
 #endif
 
 static void output(const char *message)
@@ -128,11 +132,14 @@ bool __real_VitaGLGlue_SwapWindow(SDL_Window *window);
 bool __wrap_VitaGLGlue_SwapWindow(SDL_Window *window)
 {
     static unsigned frame;
+    static unsigned swap_samples;
+    static SceUInt64 swap_sum_us;
+    static SceUInt64 swap_max_us;
     if (trace_graphics || profile_memory) ++frame;
     if (profile_memory && frame % 300 == 0) {
         SceKernelFreeMemorySizeInfo info = { .size = sizeof(info) };
         sceKernelGetFreeMemorySize(&info);
-        char message[192];
+        char message[224];
         snprintf(message, sizeof(message),
                  "MEM frame=%u gc_heap=%lld KB gc_used=%lld KB free_user=%d KB free_cdram=%d KB free_phycont=%d KB\n",
                  frame, mono_gc_get_heap_size() / 1024, mono_gc_get_used_size() / 1024,
@@ -147,7 +154,27 @@ bool __wrap_VitaGLGlue_SwapWindow(SDL_Window *window)
                  frame, active_target, glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER));
         output(message);
     }
-    return __real_VitaGLGlue_SwapWindow(window);
+    SceUInt64 start = profile_memory ? sceKernelGetSystemTimeWide() : 0;
+    bool result = __real_VitaGLGlue_SwapWindow(window);
+    if (profile_memory) {
+        SceUInt64 elapsed = sceKernelGetSystemTimeWide() - start;
+        swap_sum_us += elapsed;
+        if (elapsed > swap_max_us) swap_max_us = elapsed;
+        if (++swap_samples == 300) {
+            char message[192];
+            snprintf(message, sizeof(message),
+                     "SWAP frames=300 mean=%.2fms max=%.2fms blit_calls=%u blit_skipped=%u blit_ms=%.2f\n",
+                     (double)swap_sum_us / 300000.0,
+                     (double)swap_max_us / 1000.0,
+                     blit_calls, blit_skipped, (double)blit_us / 1000.0);
+            output(message);
+            swap_samples = 0;
+            swap_sum_us = swap_max_us = 0;
+            blit_calls = blit_skipped = 0;
+            blit_us = 0;
+        }
+    }
+    return result;
 }
 
 int __real_sceDisplaySetFrameBuf(const SceDisplayFrameBuf *, SceDisplaySetBufSync);
@@ -181,9 +208,18 @@ static void vita_blit(GLint src_x0, GLint src_y0, GLint src_x1, GLint src_y1,
                       GLint dst_x0, GLint dst_y0, GLint dst_x1, GLint dst_y1,
                       GLbitfield mask, GLenum filter)
 {
+    SceUInt64 start = profile_memory ? sceKernelGetSystemTimeWide() : 0;
+    if (profile_memory) ++blit_calls;
     if (glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE ||
-        glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return;
+        glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        if (profile_memory) {
+            ++blit_skipped;
+            blit_us += sceKernelGetSystemTimeWide() - start;
+        }
+        return;
+    }
     glBlitFramebuffer(src_x0, src_y0, src_x1, src_y1, dst_x0, dst_y0, dst_x1, dst_y1, mask, filter);
+    if (profile_memory) blit_us += sceKernelGetSystemTimeWide() - start;
 }
 
 static void vita_blit_named(GLuint read, GLuint write,
@@ -191,10 +227,19 @@ static void vita_blit_named(GLuint read, GLuint write,
                             GLint dst_x0, GLint dst_y0, GLint dst_x1, GLint dst_y1,
                             GLbitfield mask, GLenum filter)
 {
+    SceUInt64 start = profile_memory ? sceKernelGetSystemTimeWide() : 0;
+    if (profile_memory) ++blit_calls;
     if (glCheckNamedFramebufferStatus(read, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE ||
-        glCheckNamedFramebufferStatus(write, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return;
+        glCheckNamedFramebufferStatus(write, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        if (profile_memory) {
+            ++blit_skipped;
+            blit_us += sceKernelGetSystemTimeWide() - start;
+        }
+        return;
+    }
     glBlitNamedFramebuffer(read, write, src_x0, src_y0, src_x1, src_y1,
                            dst_x0, dst_y0, dst_x1, dst_y1, mask, filter);
+    if (profile_memory) blit_us += sceKernelGetSystemTimeWide() - start;
 }
 
 void *__wrap_VitaGLGlue_GetProcAddress(const char *name)
@@ -295,7 +340,7 @@ int main(void)
     mono_trace_set_print_handler(mono_print);
     mono_trace_set_printerr_handler(mono_print);
     mono_trace_set_log_handler(mono_log, NULL);
-    mono_trace_set_level_string("info");
+    mono_trace_set_level_string(access(DATA "/trace-mono", F_OK) == 0 ? "info" : "warning");
     mono_install_unhandled_exception_hook(unhandled, NULL);
     mono_threads_set_default_stacksize(2 * 1024 * 1024);
     vita_native_install();

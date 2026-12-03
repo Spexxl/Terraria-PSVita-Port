@@ -14,7 +14,7 @@ case "$AOT_MODE" in
     *) echo "ERROR: VITA_AOT_MODE must be full or mixed" >&2; exit 1 ;;
 esac
 
-for tool in arm-vita-eabi-gcc arm-vita-eabi-nm python3 rg; do
+for tool in arm-vita-eabi-gcc arm-vita-eabi-nm python3 grep; do
     command -v "$tool" >/dev/null || { echo "ERROR: missing $tool" >&2; exit 1; }
 done
 if [ ! -x "$MONO_CROSS" ] || [ ! -f "$MONO_BCL/mscorlib.dll" ]; then
@@ -72,7 +72,7 @@ PY
         exit 1
     fi
     arm-vita-eabi-nm -g "$OUT/$name.o" > "$OUT/$name.symbols"
-    if ! rg -q " mono_aot_module_${name}_info$" "$OUT/$name.symbols"; then
+    if ! grep -Eq " mono_aot_module_${name}_info$" "$OUT/$name.symbols"; then
         echo "ERROR: missing AOT registration symbol for $name" >&2
         exit 1
     fi

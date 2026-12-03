@@ -21,11 +21,230 @@ public static class VitaLaunch
     private static bool _recipesReady;
     private static bool _gameplayDrawn;
     private static bool _profileFrames;
-    private static long _lastFrame;
-    private static long _frameTotal;
-    private static long _frameMax;
-    private static int _frameCount;
-    private static int _slowFrames;
+    private static bool _menuCycle;
+    private static bool _sawDraw;
+    private static long _cycleStart;
+    private static long _cycleUpdateTicks;
+    private static long _cycleDrawTicks;
+    private static long _updateTotal, _updateMax;
+    private static long _drawTotal, _drawMax;
+    private static long _endDrawTotal, _endDrawMax;
+    private static long _cycleTotal, _cycleMax;
+    private static long _gapTotal;
+    private static int _updates, _draws, _endDraws, _cycles, _slowCycles;
+    private static int _gc0, _gc1, _gc2;
+    private static int _gc0Total, _gc1Total, _gc2Total;
+
+    public static bool ProfileFrames => _profileFrames;
+
+    private const int TimeLogCapacity = 96;
+    private const int TimeLogTopCount = 18;
+    private static readonly string[] _timeLogNames = new string[TimeLogCapacity];
+    private static readonly double[] _timeLogMs = new double[TimeLogCapacity];
+    private static int _timeLogCount;
+    private static int _timeLogDropped;
+
+    private const int UiLogCapacity = 64;
+    private const int UiLogTopCount = 10;
+    private static readonly string[] _uiLogNames = new string[UiLogCapacity];
+    private static readonly double[] _uiLogMs = new double[UiLogCapacity];
+    private static int _uiLogCount;
+
+    public static void RecordTimeLoggerSample(string name, double milliseconds)
+    {
+        if (!_profileFrames || name == null || milliseconds <= 0 ||
+            name.StartsWith("Total ", StringComparison.Ordinal))
+            return;
+        for (int i = 0; i < _timeLogCount; i++)
+        {
+            if (string.Equals(_timeLogNames[i], name, StringComparison.Ordinal))
+            {
+                _timeLogMs[i] += milliseconds;
+                return;
+            }
+        }
+        if (_timeLogCount == TimeLogCapacity)
+        {
+            _timeLogDropped++;
+            return;
+        }
+        _timeLogNames[_timeLogCount] = name;
+        _timeLogMs[_timeLogCount] = milliseconds;
+        _timeLogCount++;
+    }
+
+    public static void RecordUiLayerSample(string name, double milliseconds)
+    {
+        if (!_profileFrames || name == null || milliseconds <= 0)
+            return;
+        for (int i = 0; i < _uiLogCount; i++)
+        {
+            if (string.Equals(_uiLogNames[i], name, StringComparison.Ordinal))
+            {
+                _uiLogMs[i] += milliseconds;
+                return;
+            }
+        }
+        if (_uiLogCount < UiLogCapacity)
+        {
+            _uiLogNames[_uiLogCount] = name;
+            _uiLogMs[_uiLogCount] = milliseconds;
+            _uiLogCount++;
+        }
+    }
+
+    private static void ResetTimeLoggerSamples()
+    {
+        Array.Clear(_timeLogNames, 0, _timeLogCount);
+        Array.Clear(_timeLogMs, 0, _timeLogCount);
+        _timeLogCount = 0;
+        _timeLogDropped = 0;
+        Array.Clear(_uiLogNames, 0, _uiLogCount);
+        Array.Clear(_uiLogMs, 0, _uiLogCount);
+        _uiLogCount = 0;
+    }
+
+    private static void DumpTimeLoggerSamples(int frames)
+    {
+        if (_profileFrames && _timeLogCount > 0)
+        {
+            bool[] selected = new bool[TimeLogCapacity];
+            Console.WriteLine("Vita: TimeLogger top mean ms/frame, frames=" + frames);
+            int limit = Math.Min(TimeLogTopCount, _timeLogCount);
+            for (int rank = 0; rank < limit; rank++)
+            {
+                int best = -1;
+                for (int i = 0; i < _timeLogCount; i++)
+                {
+                    if (!selected[i] && (best < 0 || _timeLogMs[i] > _timeLogMs[best]))
+                        best = i;
+                }
+                selected[best] = true;
+                Console.WriteLine("Vita: TL " + (rank + 1) + " " +
+                    _timeLogNames[best] + "=" + (_timeLogMs[best] / frames).ToString("F3") +
+                    "ms/frame");
+            }
+            if (_timeLogDropped != 0)
+                Console.WriteLine("Vita: TL dropped samples=" + _timeLogDropped);
+        }
+        if (_profileFrames && _uiLogCount > 0)
+        {
+            bool[] uiSelected = new bool[UiLogCapacity];
+            int uiLimit = Math.Min(UiLogTopCount, _uiLogCount);
+            for (int rank = 0; rank < uiLimit; rank++)
+            {
+                int best = -1;
+                for (int i = 0; i < _uiLogCount; i++)
+                {
+                    if (!uiSelected[i] && (best < 0 || _uiLogMs[i] > _uiLogMs[best]))
+                        best = i;
+                }
+                uiSelected[best] = true;
+                Console.WriteLine("Vita: UI " + (rank + 1) + " " +
+                    _uiLogNames[best] + "=" + (_uiLogMs[best] / frames).ToString("F3") +
+                    "ms/frame");
+            }
+        }
+    }
+
+    private static void ResetProfileBlock()
+    {
+        _updateTotal = _updateMax = 0;
+        _drawTotal = _drawMax = 0;
+        _endDrawTotal = _endDrawMax = 0;
+        _cycleTotal = _cycleMax = _gapTotal = 0;
+        _updates = _draws = _endDraws = _cycles = _slowCycles = 0;
+        _gc0Total = _gc1Total = _gc2Total = 0;
+        ResetTimeLoggerSamples();
+    }
+
+    public struct ProfileScope : IDisposable
+    {
+        private readonly long _start;
+        private readonly byte _phase; // 1=Update, 2=Draw, 3=EndDraw
+
+        internal ProfileScope(byte phase)
+        {
+            _phase = _profileFrames ? phase : (byte)0;
+            if (_phase == 0)
+            {
+                _start = 0;
+                return;
+            }
+            _start = Stopwatch.GetTimestamp();
+            if (_cycleStart == 0)
+            {
+                _cycleStart = _start;
+                _gc0 = GC.CollectionCount(0);
+                _gc1 = GC.CollectionCount(1);
+                _gc2 = GC.CollectionCount(2);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_phase == 0)
+                return;
+            long now = Stopwatch.GetTimestamp();
+            long elapsed = now - _start;
+            if (_phase == 1)
+            {
+                _cycleUpdateTicks += elapsed;
+                _updateTotal += elapsed;
+                if (elapsed > _updateMax) _updateMax = elapsed;
+                _updates++;
+                return;
+            }
+            if (_phase == 2)
+            {
+                _cycleDrawTicks += elapsed;
+                _drawTotal += elapsed;
+                if (elapsed > _drawMax) _drawMax = elapsed;
+                _draws++;
+                _sawDraw = true;
+                return;
+            }
+            _endDrawTotal += elapsed;
+            if (elapsed > _endDrawMax) _endDrawMax = elapsed;
+            _endDraws++;
+            if (_menuCycle)
+            {
+                _menuCycle = false;
+                _sawDraw = false;
+                _cycleStart = 0;
+                _cycleUpdateTicks = 0;
+                _cycleDrawTicks = 0;
+                ResetProfileBlock();
+                return;
+            }
+            if (!_sawDraw)
+                return;
+            long cycle = now - _cycleStart;
+            _cycleTotal += cycle;
+            if (cycle > _cycleMax) _cycleMax = cycle;
+            long gap = cycle - _cycleUpdateTicks - _cycleDrawTicks - elapsed;
+            if (gap > 0) _gapTotal += gap;
+            if (cycle > Stopwatch.Frequency / 20) _slowCycles++;
+            _gc0Total += GC.CollectionCount(0) - _gc0;
+            _gc1Total += GC.CollectionCount(1) - _gc1;
+            _gc2Total += GC.CollectionCount(2) - _gc2;
+            _cycles++;
+            _sawDraw = false;
+            _cycleStart = 0;
+            _cycleUpdateTicks = 0;
+            _cycleDrawTicks = 0;
+            if (_cycles != 300)
+                return;
+            double ms = 1000.0 / Stopwatch.Frequency;
+            Console.WriteLine($"Vita: profile frames={_cycles} updates={_updates} draws={_draws} enddraws={_endDraws} cycle_mean={_cycleTotal * ms / _cycles:F2}ms cycle_max={_cycleMax * ms:F2}ms update_sum={_updateTotal * ms:F1}ms update_max={_updateMax * ms:F2}ms draw_mean={_drawTotal * ms / Math.Max(1, _draws):F2}ms draw_max={_drawMax * ms:F2}ms enddraw_mean={_endDrawTotal * ms / Math.Max(1, _endDraws):F2}ms enddraw_max={_endDrawMax * ms:F2}ms gap_sum={_gapTotal * ms:F1}ms over50={_slowCycles} gc0={_gc0Total} gc1={_gc1Total} gc2={_gc2Total} managed={GC.GetTotalMemory(false) / 1024}KiB");
+            DumpTimeLoggerSamples(_cycles);
+            ResetProfileBlock();
+        }
+    }
+
+    public static ProfileScope MeasureUpdate() => new ProfileScope(1);
+    public static ProfileScope MeasureDraw() => new ProfileScope(2);
+    public static ProfileScope MeasureEndDraw() => new ProfileScope(3);
 
     public static void InitializeWorldRecipes()
     {
@@ -111,7 +330,7 @@ public static class VitaLaunch
 
     public static void RecordMenuDraw(int mode)
     {
-        _lastFrame = 0;
+        _menuCycle = true;
         if (!_firstMenuDrawn)
         {
             Console.WriteLine("Vita: drew menu frame, mode " + mode);
@@ -126,31 +345,12 @@ public static class VitaLaunch
 
     public static void RecordGameplayDraw()
     {
-        if (_profileFrames)
-        {
-            long now = Stopwatch.GetTimestamp();
-            if (_lastFrame != 0)
-            {
-                long elapsed = now - _lastFrame;
-                _frameTotal += elapsed;
-                _frameMax = Math.Max(_frameMax, elapsed);
-                _frameCount++;
-                if (elapsed > Stopwatch.Frequency / 20)
-                    _slowFrames++;
-                if (_frameCount == 300)
-                {
-                    double milliseconds = 1000.0 / Stopwatch.Frequency;
-                    Console.WriteLine($"Vita: frames={_frameCount} mean={_frameTotal * milliseconds / _frameCount:F1}ms max={_frameMax * milliseconds:F1}ms over50ms={_slowFrames} managed={GC.GetTotalMemory(false) / 1024}KiB");
-                    _frameTotal = _frameMax = 0;
-                    _frameCount = _slowFrames = 0;
-                }
-            }
-            _lastFrame = now;
-        }
+        _menuCycle = false;
         if (_gameplayDrawn)
             return;
         _gameplayDrawn = true;
         Console.WriteLine($"Vita: drew gameplay frame, {GC.GetTotalMemory(false) / 1024} KiB managed");
+        Console.WriteLine($"Vita: render state drawToScreen={Terraria.Main.drawToScreen} targetSet={Terraria.Main.targetSet} lightMode={Lighting.Mode} tileReplacements={Terraria.Main.tile?.ReplacementCount ?? -1}");
     }
 
     public static int Main(string[] args)

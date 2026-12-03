@@ -24,7 +24,8 @@ public sealed class VitaTileGrid
 
     // A small-world chunk uses about two MiB. This avoids Mono's one-MiB
     // aligned sections for smaller large objects, which leave unused gaps.
-    private const int ColumnsPerChunk = 128;
+    private const int ChunkShift = 7;
+    private const int ColumnsPerChunk = 1 << ChunkShift;
     private readonly Cell[][] _chunks;
     private readonly int _width;
     private readonly int _height;
@@ -33,11 +34,15 @@ public sealed class VitaTileGrid
     // Assigning a Tile to the grid used to assign a reference. Preserve that
     // behavior for explicit replacements, without storing one handle per cell.
     private readonly ConcurrentDictionary<int, Tile> _replacements = new ConcurrentDictionary<int, Tile>();
+    private readonly byte[] _columnReplacements;
     private volatile bool _hasReplacements;
+
+    public int ReplacementCount => _replacements.Count;
 
     public VitaTileGrid(int width, int height)
     {
         _chunks = new Cell[(width + ColumnsPerChunk - 1) / ColumnsPerChunk][];
+        _columnReplacements = new byte[width];
         _width = width;
         _height = height;
     }
@@ -48,12 +53,13 @@ public sealed class VitaTileGrid
         {
             if ((uint)x >= (uint)_width || (uint)y >= (uint)_height)
                 throw new IndexOutOfRangeException();
-            if (_hasReplacements && _replacements.TryGetValue(x * _height + y, out var value))
+            if (_hasReplacements && _columnReplacements[x] != 0 && _replacements.TryGetValue(x * _height + y, out var value))
                 return value;
             if (x >= _loadedWidth || y >= _loadedHeight)
                 return default;
-            Cell[] chunk = _chunks[x / ColumnsPerChunk];
-            int offset = (x % ColumnsPerChunk) * _loadedHeight + y;
+            // The unsigned bounds check above guarantees x >= 0.
+            Cell[] chunk = _chunks[x >> ChunkShift];
+            int offset = (x & (ColumnsPerChunk - 1)) * _loadedHeight + y;
             return new Tile(chunk, offset);
         }
         set
@@ -61,6 +67,7 @@ public sealed class VitaTileGrid
             if (this[x, y] == value)
                 return;
             _replacements[x * _height + y] = value;
+            _columnReplacements[x] = 1;
             _hasReplacements = true;
         }
     }
@@ -70,6 +77,7 @@ public sealed class VitaTileGrid
         if ((uint)width > (uint)_width || (uint)height > (uint)_height)
             throw new ArgumentOutOfRangeException(nameof(width), "World exceeds the Vita tile grid");
         _replacements.Clear();
+        Array.Clear(_columnReplacements, 0, _columnReplacements.Length);
         _hasReplacements = false;
         _loadedWidth = 0;
         _loadedHeight = 0;

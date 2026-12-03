@@ -16,6 +16,7 @@ if [ ! -f "$ROOT/work/vita-managed/src/Terraria/bin/Release/net472/Terraria.exe"
 fi
 dotnet build "$ROOT/tests/vita-managed/VitaManagedChecks.csproj" -c Release -v minimal
 python3 "$ROOT/tests/vita-managed/test-arm-aot.py"
+python3 "$ROOT/tests/vita-managed/test-analyze-profile.py"
 SANDBOX="$(mktemp -d "$ROOT/work/vita-managed-checks.XXXXXX")"
 trap 'rm -rf "$SANDBOX"' EXIT
 cd "$SANDBOX"
