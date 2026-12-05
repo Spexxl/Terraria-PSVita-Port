@@ -3,8 +3,22 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tools/env.sh"
 TC="$ROOT/external/stardew-toolchain/toolchain"
-OUT="$ROOT/work/runtime"
+OUT="${RUNTIME_OUTPUT:-$ROOT/work/runtime}"
 mkdir -p "$OUT"
+KUBRIDGE_FLAGS=()
+KUBRIDGE_LIBS=()
+if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
+    # Generate only the imports we use; no dependency on a developer's SDK state.
+    stub_dir="$OUT/kubridge-stubs"
+    vita-libs-gen "$ROOT/tools/kubridge-imports.yml" "$stub_dir"
+    for source in "$stub_dir"/*.S; do
+        arm-vita-eabi-as --defsym GEN_WEAK_EXPORTS=0 "$source" -o "${source%.S}.o"
+    done
+    arm-vita-eabi-ar rcs "$stub_dir/libkubridge_stub.a" "$stub_dir"/*.o
+    # Leave hardware RAM for the AOT image, executable arenas and vitaGL pools.
+    KUBRIDGE_FLAGS=(-DTERRARIA_KUBRIDGE "-DTERRARIA_HEAP_MIB=${RUNTIME_HEAP_MIB:-256}")
+    KUBRIDGE_LIBS=("$stub_dir/libkubridge_stub.a")
+fi
 GRAPHICS=()
 if [ "${RUNTIME_GRAPHICS:-1}" = 1 ]; then
     GRAPHICS+=(-DTERRARIA_GRAPHICS -Wl,--wrap=SDL_CreateWindow -Wl,--wrap=VitaGLGlue_GetProcAddress
@@ -55,11 +69,11 @@ for module in KernelThreadMgr KernelModulemgr KernelProcessmgr KernelSysmem Iofi
     if [ -f "$VITASDK/arm-vita-eabi/lib/libSce${module}_stub.a" ]; then STUBS+=("-lSce${module}_stub"); fi
 done
 arm-vita-eabi-gcc -O2 -g -Wall -Wextra -Wl,-q -Wl,-Map,"$OUT/launcher.map" \
-    -o "$OUT/launcher.elf" "$ROOT/launcher/main.c" "$ROOT/launcher/semaphore.c" "${AOT_ARGS[@]}" \
+    -o "$OUT/launcher.elf" "$ROOT/launcher/main.c" "$ROOT/launcher/semaphore.c" "${AOT_ARGS[@]}" "${KUBRIDGE_FLAGS[@]}" \
     -L"$TC/lib" "${WRAPS[@]}" \
     -Wl,--wrap=sem_init,--wrap=sem_destroy,--wrap=sem_post,--wrap=sem_post_multiple,--wrap=sem_wait,--wrap=sem_trywait,--wrap=sem_timedwait -Wl,--wrap=sceKernelAllocMemBlock -Wl,--wrap=sceKernelAllocMemBlockForVM \
     -Wl,--start-group -lmonosgen-2.0 -lvitanative -lvitashim -lpthread -lm -lz \
-    "${GRAPHICS[@]}" "${STUBS[@]}" -Wl,--end-group
+    "${GRAPHICS[@]}" "${STUBS[@]}" "${KUBRIDGE_LIBS[@]}" -Wl,--end-group
 if [ "${RUNTIME_MIXED_AOT:-0}" = 1 ]; then
     python3 "$ROOT/tools/verify-arm-aot-branches.py" "$OUT/launcher.elf"
 fi

@@ -1037,5 +1037,53 @@
     "Reason": "Skip redundant SpriteBatch End/Begin in DrawPendingMouseText when no mouse text is active",
     "Before": "\tprivate static void DrawPendingMouseText()\n\t{\n\t\tDrawGamepadInstructions();\n\t\tspriteBatch.End();\n\t\tspriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullCounterClockwise, null, UIScaleMatrix);\n\t\tif (instance._mouseTextCache.isValid)\n\t\t{\n\t\t\tinstance.MouseTextInner(instance._mouseTextCache);\n\t\t\tif (!mapFullscreen)\n\t\t\t{\n\t\t\t\tDrawInterface_36_Cursor();\n\t\t\t}\n\t\t\tinstance._mouseTextCache.noOverride = false;\n\t\t}\n\t}",
     "After": "\tprivate static void DrawPendingMouseText()\n\t{\n\t\tDrawGamepadInstructions();\n\t\tif (instance._mouseTextCache.isValid)\n\t\t{\n\t\t\tspriteBatch.End();\n\t\t\tspriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullCounterClockwise, null, UIScaleMatrix);\n\t\t\tinstance.MouseTextInner(instance._mouseTextCache);\n\t\t\tif (!mapFullscreen)\n\t\t\t{\n\t\t\t\tDrawInterface_36_Cursor();\n\t\t\t}\n\t\t\tinstance._mouseTextCache.noOverride = false;\n\t\t}\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log entry to content loading",
+    "Before": "\tprotected override void LoadContent()\n\t{",
+    "After": "\tprotected override void LoadContent()\n\t{\n\t\tConsole.WriteLine(\"Vita: LoadContent begin\");"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log asset service readiness",
+    "Before": "\t\tAssets = base.Services.Get<IAssetRepository>();",
+    "After": "\t\tConsole.WriteLine(\"Vita: asset services ready\");\n\t\tAssets = base.Services.Get<IAssetRepository>();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Trace sound system initialization",
+    "Before": "\t\taudioSystem = SoundEngine.Initialize();",
+    "After": "\t\tConsole.WriteLine(\"Vita: audio initialize begin\");\n\t\taudioSystem = SoundEngine.Initialize();\n\t\tConsole.WriteLine(\"Vita: audio initialize complete\");"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Trace shader and splash loading",
+    "Before": "\t\tLoadContent_Shaders();\n\t\tAssetInitializer.LoadVitaSplashAssets();",
+    "After": "\t\tConsole.WriteLine(\"Vita: shaders begin\");\n\t\tLoadContent_Shaders();\n\t\tConsole.WriteLine(\"Vita: splash assets begin\");\n\t\tAssetInitializer.LoadVitaSplashAssets();\n\t\tConsole.WriteLine(\"Vita: splash assets ready\");"
+  },
+  {
+    "File": "ReLogic/ReLogic.Content.Sources/XnaContentSource.cs",
+    "Reason": "Use the PC-generated Vita index before scanning the bundled XNB tree",
+    "Before": "\t\t_files.Clear();\n\t\tstring[] files = Directory.GetFiles",
+    "After": "\t\t_files.Clear();\n\t\tif (VitaXnbIndex.TryRead(_rootDirectory, _files))\n\t\t{\n\t\t\tConsole.WriteLine(\"Vita: XNB index loaded (\" + _files.Count + \" files)\");\n\t\t\treturn;\n\t\t}\n\t\tConsole.WriteLine(\"Vita: scanning XNB files\");\n\t\tstring[] files = Directory.GetFiles"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Distinguish the vanilla resource index, validator and source activation on hardware",
+    "Before": "\t\tAssetSourceController = new AssetSourceController(Assets, new IContentSource[1]",
+    "After": "\t\tConsole.WriteLine(\"Vita: create vanilla asset source\");\n\t\tAssetSourceController = new AssetSourceController(Assets, new IContentSource[1]"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log the asset validator stage",
+    "Before": "\t\tVanillaContentValidator.Instance = new VanillaContentValidator(",
+    "After": "\t\tConsole.WriteLine(\"Vita: create asset validator\");\n\t\tVanillaContentValidator.Instance = new VanillaContentValidator("
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Log the resource pack activation stage",
+    "Before": "\t\tAssetSourceController.UseResourcePacks(AssetInitializer.CreateResourcePackList(base.Services));",
+    "After": "\t\tConsole.WriteLine(\"Vita: activate asset sources\");\n\t\tAssetSourceController.UseResourcePacks(AssetInitializer.CreateResourcePackList(base.Services));"
   }
 ]

@@ -16,7 +16,10 @@
 #define DATA "ux0:data/Terraria"
 #define MANAGED DATA "/managed"
 /* The bootstrap Mono backs ordinary GC allocations with newlib memalign. */
-unsigned int _newlib_heap_size_user = 304 * 1024 * 1024;
+#ifndef TERRARIA_HEAP_MIB
+#define TERRARIA_HEAP_MIB 304
+#endif
+unsigned int _newlib_heap_size_user = TERRARIA_HEAP_MIB * 1024 * 1024;
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 static SceUID log_fd = -1;
 
@@ -311,12 +314,17 @@ static void unhandled(MonoObject *exception, void *user)
     output(mono_class_get_name(type)); output("\n");
 }
 
-/* kubridge is optional during Vita3K bring-up. The dependency allocator falls
- * back to the SceKernel VM APIs when these unavailable extension calls fail. */
+#ifndef TERRARIA_KUBRIDGE
+/* Vita3K does not implement kubridge; this fallback is for emulator builds only. */
 int kuKernelMemReserve(void) { return -1; }
 int kuKernelMemCommit(void) { return -1; }
 int kuKernelMemDecommit(void) { return -1; }
 int kuKernelFlushCaches(void) { return -1; }
+#else
+extern void *vita_exec_alloc(size_t size);
+extern const char *vita_exec_backend(void);
+extern void vita_exec_shutdown(void);
+#endif
 
 #ifdef TERRARIA_MIXED_AOT
 extern void *mono_aot_module_FNA_info;
@@ -357,6 +365,16 @@ int main(void)
     char *paths[] = { MANAGED, DATA "/mono/4.5", NULL };
     mono_set_assemblies_path_direct(paths);
     mono_config_parse_memory("<configuration><dllmap dll=\"System.Native\" target=\"System.Native\" /></configuration>");
+#ifdef TERRARIA_KUBRIDGE
+    /* VM domains only allow writes on the opening thread. Fail before starting
+     * Mono rather than falling back to a backend that crashes worker threads. */
+    if (!vita_exec_alloc(64) || strcmp(vita_exec_backend(), "kubridge RWX") != 0) {
+        output("ERROR: kubridge executable memory unavailable\n");
+        vita_exec_shutdown();
+        if (log_fd >= 0) sceIoClose(log_fd);
+        return 1;
+    }
+#endif
     int probe = launch_probe();
     mono_jit_set_aot_mode(probe ? MONO_AOT_MODE_INTERP_ONLY : MONO_AOT_MODE_NORMAL);
     output(probe ? "Terraria Vita: initializing Mono interpreter\n"
@@ -369,18 +387,36 @@ int main(void)
     }
 #endif
     MonoDomain *domain = mono_jit_init_version("TerrariaVita", "v4.0.30319");
-    if (!domain) { output("ERROR: Mono domain initialization failed\n"); return 1; }
+    if (!domain) {
+        output("ERROR: Mono domain initialization failed\n");
+#ifdef TERRARIA_KUBRIDGE
+        vita_exec_shutdown();
+#endif
+        return 1;
+    }
     output("Terraria Vita: Mono initialized\n");
     const char *path = probe ? MANAGED "/BootProbe.exe" : MANAGED "/Terraria.exe";
     MonoAssembly *assembly = mono_domain_assembly_open(domain, path);
-    if (!assembly) { output("ERROR: managed entry assembly not found\n"); return 2; }
+    if (!assembly) {
+        output("ERROR: managed entry assembly not found\n");
+#ifdef TERRARIA_KUBRIDGE
+        mono_jit_cleanup(domain);
+        vita_exec_shutdown();
+#endif
+        return 2;
+    }
     char *args[] = { (char *)path, NULL };
     output("Terraria Vita: entering managed code\n");
     int result = mono_jit_exec(domain, assembly, 1, args);
     output("Terraria Vita: managed code returned\n");
     /* The game owns the process. On Vita3K, stopping JIT worker threads via
      * mono_jit_cleanup can fail after the game loop exits. */
+#ifdef TERRARIA_KUBRIDGE
+    mono_jit_cleanup(domain);
+    vita_exec_shutdown();
+#else
     if (probe) mono_jit_cleanup(domain);
+#endif
     if (log_fd >= 0) sceIoClose(log_fd);
     sceKernelDelayThread(1000000);
     sceKernelExitProcess(result);

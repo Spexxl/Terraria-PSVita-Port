@@ -6,6 +6,32 @@ game build in Vita3K. Cross AOT remains a separate build check.
 
 ## Commands
 
+For an experimental hardware build, install a compatible bythos14 kubridge
+v0.3.1_hotfix first, then build a separate runtime without changing the Vita3K
+build:
+
+```sh
+RUNTIME_KUBRIDGE=1 RUNTIME_MIXED_AOT=1 RUNTIME_OUTPUT="$PWD/work/runtime-kubridge" make runtime-vpk
+```
+
+This build imports kubridge's executable-memory functions and checks the Mono
+allocator backend before initialization. VM-domain fallback permits only its
+opening thread to write executable memory and is unsuitable for the game's
+worker threads on real hardware. Cleanup stops Mono before releasing those
+arenas; abnormal termination and hardware stability still require validation.
+The hardware build reserves a 256 MiB newlib heap by default to leave room for
+graphics and executable memory. `RUNTIME_HEAP_MIB` overrides this experimental
+budget; a successful launch does not prove that worlds will fit in memory.
+
+Generate the optional asset index from the player's installed PC copy and copy
+it to `ux0:data/Terraria/Content.vita-index` beside the `Content` directory. This
+avoids walking the full XNB tree on the Vita at startup. Regenerate the index
+when the base content changes. The Vita3K staging script generates it automatically.
+
+```sh
+python3 tools/build-vita-content-index.py game/Terraria/Content work/runtime-kubridge/Content.vita-index
+```
+
 ```bash
 make build-vita-managed       # extract, decompile, patch, overlay, build, verify
 make rebuild-vita-managed     # reapply profile and build the existing tree

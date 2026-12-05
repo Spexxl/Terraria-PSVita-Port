@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates a 128x128 RGBA icon0.png without external dependencies."""
+"""Generate a 128x128 indexed icon0.png accepted by the Vita installer."""
 import struct
 import sys
 import zlib
@@ -22,11 +22,18 @@ def main(path: str) -> None:
             b = 64 + ((x + y) * 2) % 190
             if (x // 16 + y // 16) % 2 == 0:
                 r, g, b = min(r + 24, 255), min(g + 24, 255), min(b + 24, 255)
-            raw.extend((r, g, b, 255))
+            raw.append((r & 0xE0) | ((g & 0xE0) >> 3) | (b >> 6))
+
+    palette = bytearray()
+    for i in range(256):
+        palette.extend((((i >> 5) & 7) * 255 // 7,
+                        ((i >> 2) & 7) * 255 // 7,
+                        (i & 3) * 255 // 3))
 
     png = (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 3, 0, 0, 0))
+        + chunk(b"PLTE", bytes(palette))
         + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
         + chunk(b"IEND", b"")
     )

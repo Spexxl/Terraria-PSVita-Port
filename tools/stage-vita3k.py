@@ -4,6 +4,8 @@ import argparse
 import json
 import pathlib
 import shutil
+import subprocess
+import sys
 import zipfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -62,5 +64,7 @@ else:
             shutil.copyfile(file, managed / file.name)
     if not target.is_symlink() and not target.exists():
         target.symlink_to(content, target_is_directory=True)
+    subprocess.run([sys.executable, root / "tools/build-vita-content-index.py",
+                    content, data / "Content.vita-index"], check=True)
 (data / "launch.txt").write_text("BootProbe.exe\n" if args.probe else "Terraria.exe\n")
 print("Staged", "Mono probe" if args.probe else "Terraria", "at", data)

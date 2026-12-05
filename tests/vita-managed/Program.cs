@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Microsoft.Xna.Framework.Input;
+using ReLogic.Content.Sources;
 using ReLogic.Localization.IME;
 using ReLogic.OS;
 using Terraria.Map;
@@ -73,6 +74,22 @@ internal static class Program
         Check(resources.Contains("Terraria.Localization.Content.en-US.json") &&
             resources.Contains("Terraria.Localization.Content.pt-BR.json"),
             "Main localization files are embedded in Terraria");
+
+        Directory.CreateDirectory("Content/Images");
+        File.WriteAllText("Content/Images/Tile.xnb", "fixture");
+        var contentSource = new XnaContentSource("Content");
+        Check(contentSource.HasAsset("Images/Tile"), "Installations without an index still scan for XNBs");
+
+        File.WriteAllText("Content.vita-index", "Images/Tile.xnb\nImages/Indexed.xnb\n");
+        contentSource.Refresh();
+        Check(contentSource.HasAsset("images/indexed") && contentSource.GetAllAssetsStartingWith("Images").Count == 2,
+            "The index supports case-insensitive lookup and prefix enumeration without scanning");
+
+        File.WriteAllText("Content.vita-index", "Images/Indexed.xnb\n../Invalid.xnb\n");
+        contentSource.Refresh();
+        Check(contentSource.HasAsset("Images/Tile") && !contentSource.HasAsset("Images/Indexed"),
+            "A malformed index falls back to scanning without keeping partial results");
+
         var streamType = typeof(Platform).Assembly.GetType("ReLogic.Content.Readers.VitaFontReader+StreamingLzxStream", true);
         var compressedField = streamType.GetField("_compressedBlock", BindingFlags.Instance | BindingFlags.NonPublic);
         var frameField = streamType.GetField("_frameBuffer", BindingFlags.Instance | BindingFlags.NonPublic);
