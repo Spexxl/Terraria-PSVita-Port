@@ -1145,5 +1145,23 @@
     "Reason": "Count terrain and wall usage directly in packed Vita columns",
     "Before": "\t\t\t\tfor (int l = num2; l < num3; l++)\n\t\t\t\t{\n\t\t\t\t\tif (Main.tile[k, l].active())\n\t\t\t\t\t{\n\t\t\t\t\t\tcurrentActiveTiles++;\n\t\t\t\t\t\thasTile[Main.tile[k, l].type] = true;\n\t\t\t\t\t}\n\t\t\t\t\thasWall[Main.tile[k, l].wall] = true;\n\t\t\t\t}",
     "After": "\t\t\t\tcurrentActiveTiles += Main.tile.CollectColumnTileUsage(k, num2, num3, hasTile, hasWall);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip expensive map section rendering while the minimap is disabled",
+    "Before": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (!gameMenu && !WorldGen.generatingWorld)",
+    "After": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (mapEnabled && !gameMenu && !WorldGen.generatingWorld)"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Stop queuing map sections if a GPU allocation disables the minimap",
+    "Before": "while (fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))",
+    "After": "while (mapEnabled && fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Use four tiles of padding on Vita world render targets to reduce GPU memory use",
+    "Before": "\t\toffScreenRange = 192;\n\t\tif (num + offScreenRange * 2 > _renderTargetMaxSize)",
+    "After": "\t\toffScreenRange = 64;\n\t\tif (num + offScreenRange * 2 > _renderTargetMaxSize)"
   }
 ]
