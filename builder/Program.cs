@@ -46,14 +46,6 @@ internal static class Program
         }
 
         string root = FindRepoRoot();
-        string gameDir = FindGameDir(root, options.GameDir);
-        string exe = Path.Combine(gameDir, "Terraria.exe");
-        if (!File.Exists(exe))
-            throw new BuildException("Terraria.exe not found in " + gameDir);
-
-        Console.WriteLine("==> Game folder: " + gameDir);
-        ValidateGame(exe, options.Force);
-
         string work = Path.GetFullPath(options.WorkDir ?? Path.Combine(root, "work",
             options.Vita ? "vita-managed" : "phase1"), root);
         string depsDir = Path.Combine(work, "deps");
@@ -80,6 +72,14 @@ internal static class Program
                 Console.WriteLine("==> Managed build succeeded");
             return result;
         }
+
+        string gameDir = FindGameDir(root, options.GameDir);
+        string exe = Path.Combine(gameDir, "Terraria.exe");
+        if (!File.Exists(exe))
+            throw new BuildException("Terraria.exe not found in " + gameDir);
+
+        Console.WriteLine("==> Game folder: " + gameDir);
+        ValidateGame(exe, options.Force);
 
         Directory.CreateDirectory(work);
         Directory.CreateDirectory(depsDir);
