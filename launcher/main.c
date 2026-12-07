@@ -44,6 +44,24 @@ static void output(const char *message)
     if (log_fd >= 0) sceIoWrite(log_fd, message, strlen(message));
 }
 
+#if defined(TERRARIA_GRAPHICS) && defined(TERRARIA_KUBRIDGE)
+void *__real_gpu_alloc_mapped_aligned_for_gpu(size_t alignment, size_t size);
+
+void *__wrap_gpu_alloc_mapped_aligned_for_gpu(size_t alignment, size_t size)
+{
+    void *memory = __real_gpu_alloc_mapped_aligned_for_gpu(alignment, size);
+    if (!memory) {
+        char line[192];
+        snprintf(line, sizeof(line),
+                 "VitaGL allocation failed: bytes=%zu align=%zu free RAM=%zu CDRAM=%zu PHYCONT=%zu\n",
+                 size, alignment, vglMemFree(VGL_MEM_RAM), vglMemFree(VGL_MEM_VRAM),
+                 vglMemFree(VGL_MEM_PHYCONT));
+        output(line);
+    }
+    return memory;
+}
+#endif
+
 SceUID __real_sceKernelAllocMemBlock(const char *, SceKernelMemBlockType, SceSize, SceKernelAllocMemBlockOpt *);
 SceUID __real_sceKernelAllocMemBlockForVM(const char *, SceSize);
 static void record_mem_failure(const char *name, SceSize size, unsigned int type, SceUID result)
@@ -355,7 +373,11 @@ int main(void)
 #ifdef TERRARIA_GRAPHICS
     trace_graphics = access(DATA "/trace-graphics", F_OK) == 0;
     profile_memory = access(DATA "/profile-frames", F_OK) == 0;
+#ifdef TERRARIA_KUBRIDGE
+    SDL_SetHint("FNA3D_VITAGL_RAM_POOL_MB", TERRARIA_VITAGL_RAM_POOL_MB);
+#else
     SDL_SetHint("FNA3D_VITAGL_RAM_POOL_MB", "8");
+#endif
     vita_sdl_base_path = DATA "/";
     vita_native_register_library("SDL3", vita_sdl3_symbols);
     vita_native_register_library("FNA3D", vita_fna3d_symbols);

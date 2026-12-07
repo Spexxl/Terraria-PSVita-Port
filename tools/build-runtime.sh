@@ -16,11 +16,15 @@ if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
     done
     arm-vita-eabi-ar rcs "$stub_dir/libkubridge_stub.a" "$stub_dir"/*.o
     # Leave hardware RAM for the AOT image, executable arenas and vitaGL pools.
-    KUBRIDGE_FLAGS=(-DTERRARIA_KUBRIDGE "-DTERRARIA_HEAP_MIB=${RUNTIME_HEAP_MIB:-256}")
+    KUBRIDGE_FLAGS=(-DTERRARIA_KUBRIDGE "-DTERRARIA_HEAP_MIB=${RUNTIME_HEAP_MIB:-256}"
+        "-DTERRARIA_VITAGL_RAM_POOL_MB=\"${RUNTIME_VITAGL_RAM_POOL_MB:-24}\"")
     KUBRIDGE_LIBS=("$stub_dir/libkubridge_stub.a")
 fi
 GRAPHICS=()
 if [ "${RUNTIME_GRAPHICS:-1}" = 1 ]; then
+    if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
+        GRAPHICS+=(-Wl,--wrap=gpu_alloc_mapped_aligned_for_gpu)
+    fi
     GRAPHICS+=(-DTERRARIA_GRAPHICS -Wl,--wrap=SDL_CreateWindow -Wl,--wrap=VitaGLGlue_GetProcAddress
         -Wl,--wrap=sceIoGetstat -Wl,--wrap=sceAppMgrAppParamGetString
         -Wl,--wrap=FNA3D_CreateDevice -Wl,--wrap=FNA3D_ResetBackbuffer

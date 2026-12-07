@@ -19,9 +19,12 @@ allocator backend before initialization. VM-domain fallback permits only its
 opening thread to write executable memory and is unsuitable for the game's
 worker threads on real hardware. Cleanup stops Mono before releasing those
 arenas; abnormal termination and hardware stability still require validation.
-The hardware build reserves a 256 MiB newlib heap by default to leave room for
-graphics and executable memory. `RUNTIME_HEAP_MIB` overrides this experimental
-budget; a successful launch does not prove that worlds will fit in memory.
+The hardware build reserves a 256 MiB newlib heap and a 24 MiB vitaGL RAM pool by
+default. A 232 MiB heap exhausted managed memory while allocating a small world
+on hardware, so keep the heap while raising the graphics pool from 8 MiB. Override
+these budgets with `RUNTIME_HEAP_MIB` and `RUNTIME_VITAGL_RAM_POOL_MB`. If vitaGL
+cannot allocate GPU-mapped memory, the launcher logs the request size and
+remaining pool capacity.
 
 Generate the optional asset index from the player's installed PC copy and copy
 it to `ux0:data/Terraria/Content.vita-index` beside the `Content` directory. This
