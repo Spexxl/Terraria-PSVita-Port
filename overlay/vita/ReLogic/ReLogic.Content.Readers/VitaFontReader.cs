@@ -16,6 +16,8 @@ internal static class VitaFontReader
 	{
 		private static readonly ConstructorInfo LzxCtor;
 		private static readonly MethodInfo LzxDecompressMethod;
+		private static readonly FieldInfo LzxState;
+		[ThreadStatic] private static DecoderWorkspace _cachedDecoder;
 		[ThreadStatic] private static byte[] _cachedCompressedBlock;
 		[ThreadStatic] private static byte[] _cachedFrameBuffer;
 
@@ -26,13 +28,46 @@ internal static class VitaFontReader
 				?? throw new InvalidOperationException("LzxDecoder(int) constructor not found");
 			LzxDecompressMethod = lzxType.GetMethod("Decompress", new[] { typeof(Stream), typeof(int), typeof(Stream), typeof(int) })
 				?? throw new InvalidOperationException("LzxDecoder.Decompress method not found");
+			LzxState = lzxType.GetField("m_state", BindingFlags.Instance | BindingFlags.NonPublic)
+				?? throw new InvalidOperationException("LzxDecoder state not found");
+		}
+
+		private sealed class DecoderWorkspace
+		{
+			private readonly object _instance;
+			private readonly object _initialState;
+			private readonly byte[] _window;
+			private readonly List<Array> _tables = new List<Array>();
+			public readonly Func<Stream, int, Stream, int, int> Decompress;
+
+			public DecoderWorkspace()
+			{
+				_instance = LzxCtor.Invoke(new object[] { 16 });
+				// FNA stores the decoder state in a struct. Capture its initial counters
+				// without allocating a second set of the window and Huffman tables.
+				_initialState = LzxState.GetValue(_instance);
+				_window = (byte[])LzxState.FieldType.GetField("window").GetValue(_initialState);
+				foreach (FieldInfo field in LzxState.FieldType.GetFields())
+					if (field.GetValue(_initialState) is Array table && table != _window)
+						_tables.Add(table);
+				Decompress = (Func<Stream, int, Stream, int, int>)Delegate.CreateDelegate(
+					typeof(Func<Stream, int, Stream, int, int>), _instance, LzxDecompressMethod);
+			}
+
+			public void Reset()
+			{
+				for (int i = 0; i < _window.Length; i++)
+					_window[i] = 0xDC; // The same initial dictionary as FNA's constructor.
+				foreach (Array table in _tables)
+					Array.Clear(table, 0, table.Length);
+				LzxState.SetValue(_instance, _initialState);
+			}
 		}
 
 		private readonly Stream _source;
 		private readonly int _compressedSize;
 		private readonly int _decompressedSize;
-		private readonly object _decoder;
-		private readonly Func<Stream, int, Stream, int, int> _decompress;
+		private DecoderWorkspace _decoder;
 		private byte[] _compressedBlock;
 		private byte[] _frameBuffer;
 		private readonly MemoryStream _frameStream;
@@ -47,9 +82,12 @@ internal static class VitaFontReader
 			_source = source;
 			_compressedSize = compressedSize;
 			_decompressedSize = decompressedSize;
-			_decoder = LzxCtor.Invoke(new object[] { 16 });
-			_decompress = (Func<Stream, int, Stream, int, int>)Delegate.CreateDelegate(
-				typeof(Func<Stream, int, Stream, int, int>), _decoder, LzxDecompressMethod);
+			_decoder = _cachedDecoder;
+			_cachedDecoder = null;
+			if (_decoder == null)
+				_decoder = new DecoderWorkspace();
+			else
+				_decoder.Reset();
 			_compressedBlock = _cachedCompressedBlock ?? new byte[65536];
 			_frameBuffer = _cachedFrameBuffer ?? new byte[32768];
 			_cachedCompressedBlock = null;
@@ -72,6 +110,8 @@ internal static class VitaFontReader
 			if (disposing && _frameBuffer != null)
 			{
 				_frameStream.Dispose();
+				_cachedDecoder = _decoder;
+				_decoder = null;
 				_cachedCompressedBlock = _compressedBlock;
 				_cachedFrameBuffer = _frameBuffer;
 				_compressedBlock = null;
@@ -167,7 +207,7 @@ internal static class VitaFontReader
 			_frameStream.Position = 0;
 			using (MemoryStream blockStream = new MemoryStream(_compressedBlock, 0, blockSize, writable: false))
 			{
-				_decompress(blockStream, blockSize, _frameStream, frameSize);
+				_decoder.Decompress(blockStream, blockSize, _frameStream, frameSize);
 			}
 
 			_frameOffset = 0;

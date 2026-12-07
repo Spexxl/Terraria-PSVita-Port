@@ -53,9 +53,9 @@ void *__wrap_gpu_alloc_mapped_aligned_for_gpu(size_t alignment, size_t size)
     if (!memory) {
         char line[192];
         snprintf(line, sizeof(line),
-                 "VitaGL allocation failed: bytes=%zu align=%zu free RAM=%zu CDRAM=%zu PHYCONT=%zu\n",
-                 size, alignment, vglMemFree(VGL_MEM_RAM), vglMemFree(VGL_MEM_VRAM),
-                 vglMemFree(VGL_MEM_PHYCONT));
+                 "VitaGL allocation failed: bytes=%u align=%u free RAM=%u CDRAM=%u PHYCONT=%u\n",
+                 (unsigned int)size, (unsigned int)alignment, (unsigned int)vglMemFree(VGL_MEM_RAM),
+                 (unsigned int)vglMemFree(VGL_MEM_VRAM), (unsigned int)vglMemFree(VGL_MEM_PHYCONT));
         output(line);
     }
     return memory;

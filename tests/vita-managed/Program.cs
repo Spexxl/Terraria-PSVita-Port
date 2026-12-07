@@ -93,17 +93,39 @@ internal static class Program
         var streamType = typeof(Platform).Assembly.GetType("ReLogic.Content.Readers.VitaFontReader+StreamingLzxStream", true);
         var compressedField = streamType.GetField("_compressedBlock", BindingFlags.Instance | BindingFlags.NonPublic);
         var frameField = streamType.GetField("_frameBuffer", BindingFlags.Instance | BindingFlags.NonPublic);
+        var decoderField = streamType.GetField("_decoder", BindingFlags.Instance | BindingFlags.NonPublic);
         Stream MakeLzxStream() => (Stream)Activator.CreateInstance(streamType, new object[] { new MemoryStream(), 0, 0 });
         var firstStream = MakeLzxStream();
         var firstCompressed = compressedField.GetValue(firstStream);
         var firstFrame = frameField.GetValue(firstStream);
+        var firstDecoder = decoderField.GetValue(firstStream);
+        var decoder = firstDecoder.GetType().GetField("_instance", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(firstDecoder);
+        var stateField = decoder.GetType().GetField("m_state", BindingFlags.Instance | BindingFlags.NonPublic);
+        var state = stateField.GetValue(decoder);
+        var windowField = state.GetType().GetField("window");
+        var lengthsField = state.GetType().GetField("MAINTREE_len");
+        var blockRemainingField = state.GetType().GetField("block_remaining");
+        var window = (byte[])windowField.GetValue(state);
+        var lengths = (byte[])lengthsField.GetValue(state);
+        window[0] = 28;
+        lengths[0] = 7;
+        blockRemainingField.SetValue(state, 12u);
+        stateField.SetValue(decoder, state);
         var nestedStream = MakeLzxStream();
         Check(!ReferenceEquals(firstCompressed, compressedField.GetValue(nestedStream)) &&
             !ReferenceEquals(firstFrame, frameField.GetValue(nestedStream)), "Concurrent LZX streams have separate buffers");
+        Check(!ReferenceEquals(firstDecoder, decoderField.GetValue(nestedStream)),
+            "Concurrent LZX streams have separate decompression state");
         firstStream.Dispose();
         var reusedStream = MakeLzxStream();
         Check(ReferenceEquals(firstCompressed, compressedField.GetValue(reusedStream)) &&
             ReferenceEquals(firstFrame, frameField.GetValue(reusedStream)), "Disposed LZX buffers are reused");
+        state = stateField.GetValue(decoder);
+        Check(ReferenceEquals(firstDecoder, decoderField.GetValue(reusedStream)) &&
+            ReferenceEquals(window, windowField.GetValue(state)) && window[0] == 0xDC &&
+            ReferenceEquals(lengths, lengthsField.GetValue(state)) && lengths[0] == 0 &&
+            (uint)blockRemainingField.GetValue(state) == 0,
+            "Reused LZX decoders reset window, Huffman lengths and block state in place");
         firstStream.Dispose();
         bool disposedReadThrows = false;
         try { firstStream.ReadByte(); }
