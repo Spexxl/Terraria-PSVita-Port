@@ -1121,5 +1121,17 @@
     "Reason": "Decode repeated tiles into contiguous Vita column cells",
     "Before": "\t\t\t\twhile (num3 > 0)\n\t\t\t\t{\n\t\t\t\t\tj++;\n\t\t\t\t\tMain.tile[i, j].CopyFrom(tile);\n\t\t\t\t\tnum3--;\n\t\t\t\t}",
     "After": "\t\t\t\tif (num3 > 0)\n\t\t\t\t{\n\t\t\t\t\tMain.tile.RepeatTileBelow(i, j, num3);\n\t\t\t\t\tj += num3;\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Batch dry cells in the liquid check without changing the visit order",
+    "Before": "\t\t\t\tTile tile = Main.tile[i, num];\n\t\t\t\ttile.checkingLiquid(checkingLiquid: false);\n\t\t\t\tif (tile.liquid > 0 && tile.nactive()",
+    "After": "\t\t\t\tTile tile = Main.tile.FindPreviousLiquidForCheck(i, ref num);\n\t\t\t\tif (num == 0)\n\t\t\t\t{\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t\tif (tile.nactive()"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Skip runs without temporary tiles directly in Vita columns",
+    "Before": "\t\t\t\tif (Main.tile[i, j].type == 127 || Main.tile[i, j].type == 504)\n\t\t\t\t{\n\t\t\t\t\tWorldGen.KillTile(i, j);\n\t\t\t\t}",
+    "After": "\t\t\t\tj = Main.tile.FindNextTileOfEitherType(i, j, Main.maxTilesY, 127, 504);\n\t\t\t\tif (j == Main.maxTilesY)\n\t\t\t\t{\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t\tWorldGen.KillTile(i, j);"
   }
 ]

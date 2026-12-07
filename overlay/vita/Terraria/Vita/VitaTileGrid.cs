@@ -26,6 +26,7 @@ public sealed class VitaTileGrid
     // aligned sections for smaller large objects, which leave unused gaps.
     private const int ChunkShift = 7;
     private const int ColumnsPerChunk = 1 << ChunkShift;
+    private const byte CheckingLiquid = 0x08; // Tile.checkingLiquid in Header3.
     private readonly Cell[][] _chunks;
     private readonly int _width;
     private readonly int _height;
@@ -70,6 +71,61 @@ public sealed class VitaTileGrid
             _columnReplacements[x] = 1;
             _hasReplacements = true;
         }
+    }
+
+    public Tile FindPreviousLiquidForCheck(int x, ref int y)
+    {
+        if ((uint)x >= (uint)_loadedWidth || (uint)y >= (uint)_loadedHeight ||
+            (_hasReplacements && _columnReplacements[x] != 0))
+        {
+            for (; y > 0; y--)
+            {
+                Tile tile = this[x, y];
+                tile.checkingLiquid(false);
+                if (tile.liquid != 0)
+                    return tile;
+            }
+            return default;
+        }
+
+        // Stop at the first liquid so its processing can change the next cells
+        // before they are visited. Dry cells still have their pending bit reset.
+        Cell[] chunk = _chunks[x >> ChunkShift];
+        int index = (x & (ColumnsPerChunk - 1)) * _loadedHeight + y;
+        for (; y > 0; y--, index--)
+        {
+            ref Cell cell = ref chunk[index];
+            if ((cell.Header3 & CheckingLiquid) != 0)
+                cell.Header3 = (byte)(cell.Header3 & ~CheckingLiquid);
+            if (cell.Liquid != 0)
+                return new Tile(chunk, index);
+        }
+        return default;
+    }
+
+    public int FindNextTileOfEitherType(int x, int y, int endY, ushort first, ushort second)
+    {
+        if ((uint)x >= (uint)_loadedWidth || y < 0 || endY > _loadedHeight ||
+            (_hasReplacements && _columnReplacements[x] != 0))
+        {
+            for (; y < endY; y++)
+            {
+                ushort type = this[x, y].type;
+                if (type == first || type == second)
+                    return y;
+            }
+            return endY;
+        }
+
+        Cell[] chunk = _chunks[x >> ChunkShift];
+        int index = (x & (ColumnsPerChunk - 1)) * _loadedHeight + y;
+        for (; y < endY; y++, index++)
+        {
+            ushort type = chunk[index].Type;
+            if (type == first || type == second)
+                return y;
+        }
+        return endY;
     }
 
     // The world file stores runs of identical tiles within a column.

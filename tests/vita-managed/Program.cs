@@ -159,6 +159,40 @@ internal static class Program
         try { chunkGrid.RepeatTileBelow(127, 2, 2); }
         catch (IndexOutOfRangeException) { invalidRunRejected = true; }
         Check(invalidRunRejected, "Malformed tile runs cannot spill into the next column");
+        var scanGrid = new Terraria.VitaTileGrid(129, 8);
+        scanGrid.Reset(129, 8, populate: true);
+        for (int row = 0; row < 8; row++)
+            scanGrid[128, row].checkingLiquid(true);
+        scanGrid[128, 5].liquid = 50;
+        int scanRow = 6;
+        var wet = scanGrid.FindPreviousLiquidForCheck(128, ref scanRow);
+        Check(scanRow == 5 && wet == scanGrid[128, 5] && !wet.checkingLiquid() &&
+            !scanGrid[128, 6].checkingLiquid() && scanGrid[128, 4].checkingLiquid(),
+            "Liquid scan clears pending bits only through the first wet tile");
+        scanGrid[128, 3].liquid = 90;
+        scanRow--;
+        wet = scanGrid.FindPreviousLiquidForCheck(128, ref scanRow);
+        Check(scanRow == 3 && wet.liquid == 90 && !scanGrid[128, 4].checkingLiquid(),
+            "Liquid scan sees tiles changed between visits");
+        scanGrid[128, 1].skipLiquid(true);
+        scanRow--;
+        wet = scanGrid.FindPreviousLiquidForCheck(128, ref scanRow);
+        Check(scanRow == 0 && wet == null && !scanGrid[128, 1].checkingLiquid() &&
+            scanGrid[128, 1].skipLiquid() && scanGrid[128, 0].checkingLiquid() &&
+            scanGrid[128, 7].checkingLiquid(), "Liquid scan preserves other bits and the border");
+        scanGrid[127, 3] = scanGrid[128, 3];
+        scanGrid[128, 3].type = 504;
+        scanGrid[128, 3].checkingLiquid(true);
+        scanGrid[127, 6].type = 127;
+        scanRow = 6;
+        wet = scanGrid.FindPreviousLiquidForCheck(127, ref scanRow);
+        Check(scanRow == 3 && wet == scanGrid[128, 3] && !wet.checkingLiquid(),
+            "Liquid scan follows explicit tile references");
+        Check(scanGrid.FindNextTileOfEitherType(127, 0, 8, 127, 504) == 3 &&
+            scanGrid.FindNextTileOfEitherType(127, 4, 8, 127, 504) == 6 &&
+            scanGrid.FindNextTileOfEitherType(128, 0, 8, 127, 504) == 3 &&
+            scanGrid.FindNextTileOfEitherType(128, 4, 8, 127, 504) == 8,
+            "Temporary tile scans preserve order across packed and aliased columns");
         bool negativeBoundsRejected = false;
         try { _ = chunkGrid[-1, 0]; }
         catch (IndexOutOfRangeException) { negativeBoundsRejected = true; }
