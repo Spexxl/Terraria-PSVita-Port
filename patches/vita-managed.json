@@ -1085,5 +1085,35 @@
     "Reason": "Log the resource pack activation stage",
     "Before": "\t\tAssetSourceController.UseResourcePacks(AssetInitializer.CreateResourcePackList(base.Services));",
     "After": "\t\tConsole.WriteLine(\"Vita: activate asset sources\");\n\t\tAssetSourceController.UseResourcePacks(AssetInitializer.CreateResourcePackList(base.Services));"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Time world loading with an opt-in monotonic clock",
+    "Before": "\t\t\t\tint num2 = (_versionNumber = binaryReader.ReadInt32());",
+    "After": "\t\t\t\tvar vitaLoadTime = VitaLaunch.ProfileFrames ? System.Diagnostics.Stopwatch.StartNew() : null;\n\t\t\t\tint num2 = (_versionNumber = binaryReader.ReadInt32());"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Record elapsed world decoding and stream close time",
+    "Before": "\t\t\t\tCheckSavedOreTiers();",
+    "After": "\t\t\t\tlong vitaDecodeMs = vitaLoadTime?.ElapsedMilliseconds ?? 0;\n\t\t\t\tCheckSavedOreTiers();"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Separate world preparation from the liquid prepass",
+    "Before": "\t\t\t\tLiquid.QuickWater(2);\n\t\t\t\tWorldGen.WaterCheck();",
+    "After": "\t\t\t\tlong vitaBeforeLiquidsMs = vitaLoadTime?.ElapsedMilliseconds ?? 0;\n\t\t\t\tLiquid.QuickWater(2);\n\t\t\t\tWorldGen.WaterCheck();\n\t\t\t\tlong vitaBeforeSettleMs = vitaLoadTime?.ElapsedMilliseconds ?? 0;"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Record elapsed time at the end of liquid settling",
+    "Before": "\t\t\t\tLiquid.quickSettle = false;",
+    "After": "\t\t\t\tLiquid.quickSettle = false;\n\t\t\t\tlong vitaAfterSettleMs = vitaLoadTime?.ElapsedMilliseconds ?? 0;"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Write one successful world load timing sample per attempt",
+    "Before": "\t\t\t\tNPC.SetWorldSpecificMonstersByWorldID();",
+    "After": "\t\t\t\tNPC.SetWorldSpecificMonstersByWorldID();\n\t\t\t\tif (vitaLoadTime != null)\n\t\t\t\t{\n\t\t\t\t\tConsole.WriteLine($\"Vita: world decode={vitaDecodeMs}ms prep={vitaBeforeLiquidsMs - vitaDecodeMs}ms liquid_prepass={vitaBeforeSettleMs - vitaBeforeLiquidsMs}ms liquid_settle={vitaAfterSettleMs - vitaBeforeSettleMs}ms settle_steps={num4} cleanup={vitaLoadTime.ElapsedMilliseconds - vitaAfterSettleMs}ms\");\n\t\t\t\t}"
   }
 ]

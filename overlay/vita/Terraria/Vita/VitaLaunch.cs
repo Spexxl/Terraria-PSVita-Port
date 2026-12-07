@@ -21,8 +21,8 @@ public static class VitaLaunch
     private static bool _recipesReady;
     private static bool _gameplayDrawn;
     private static bool _profileFrames;
-    private static bool _menuCycle;
-    private static bool _sawDraw;
+    private static bool _gameplayCycle;
+    private static long _worldEntryStart;
     private static long _cycleStart;
     private static long _cycleUpdateTicks;
     private static long _cycleDrawTicks;
@@ -201,39 +201,42 @@ public static class VitaLaunch
                 _drawTotal += elapsed;
                 if (elapsed > _drawMax) _drawMax = elapsed;
                 _draws++;
-                _sawDraw = true;
                 return;
             }
             _endDrawTotal += elapsed;
             if (elapsed > _endDrawMax) _endDrawMax = elapsed;
             _endDraws++;
-            if (_menuCycle)
+            if (!_gameplayCycle)
             {
-                _menuCycle = false;
-                _sawDraw = false;
                 _cycleStart = 0;
                 _cycleUpdateTicks = 0;
                 _cycleDrawTicks = 0;
                 ResetProfileBlock();
                 return;
             }
-            if (!_sawDraw)
-                return;
             long cycle = now - _cycleStart;
             _cycleTotal += cycle;
             if (cycle > _cycleMax) _cycleMax = cycle;
             long gap = cycle - _cycleUpdateTicks - _cycleDrawTicks - elapsed;
             if (gap > 0) _gapTotal += gap;
             if (cycle > Stopwatch.Frequency / 20) _slowCycles++;
-            _gc0Total += GC.CollectionCount(0) - _gc0;
-            _gc1Total += GC.CollectionCount(1) - _gc1;
-            _gc2Total += GC.CollectionCount(2) - _gc2;
+            int gc0 = GC.CollectionCount(0);
+            int gc1 = GC.CollectionCount(1);
+            int gc2 = GC.CollectionCount(2);
+            _gc0Total += gc0 - _gc0;
+            _gc1Total += gc1 - _gc1;
+            _gc2Total += gc2 - _gc2;
+            _gc0 = gc0;
+            _gc1 = gc1;
+            _gc2 = gc2;
             _cycles++;
-            _sawDraw = false;
-            _cycleStart = 0;
+            _gameplayCycle = false;
+            // Use the last presentation for the next frame's origin so any
+            // waiting in FNA before Update contributes to the actual cadence.
+            _cycleStart = now;
             _cycleUpdateTicks = 0;
             _cycleDrawTicks = 0;
-            if (_cycles != 300)
+            if (_cycles < 300 && _cycleTotal < 5 * Stopwatch.Frequency)
                 return;
             double ms = 1000.0 / Stopwatch.Frequency;
             Console.WriteLine($"Vita: profile frames={_cycles} updates={_updates} draws={_draws} enddraws={_endDraws} cycle_mean={_cycleTotal * ms / _cycles:F2}ms cycle_max={_cycleMax * ms:F2}ms update_sum={_updateTotal * ms:F1}ms update_max={_updateMax * ms:F2}ms draw_mean={_drawTotal * ms / Math.Max(1, _draws):F2}ms draw_max={_drawMax * ms:F2}ms enddraw_mean={_endDrawTotal * ms / Math.Max(1, _endDraws):F2}ms enddraw_max={_endDrawMax * ms:F2}ms gap_sum={_gapTotal * ms:F1}ms over50={_slowCycles} gc0={_gc0Total} gc1={_gc1Total} gc2={_gc2Total} managed={GC.GetTotalMemory(false) / 1024}KiB");
@@ -248,8 +251,11 @@ public static class VitaLaunch
 
     public static void InitializeWorldRecipes()
     {
+        if (_profileFrames)
+            _worldEntryStart = Stopwatch.GetTimestamp();
         if (_recipesReady)
             return;
+        Stopwatch timing = _profileFrames ? Stopwatch.StartNew() : null;
         Console.WriteLine("Vita: initializing world recipes");
         var emptyRecipe = new Recipe();
         for (int i = 0; i < Recipe.maxRecipes; i++)
@@ -271,9 +277,12 @@ public static class VitaLaunch
             if (length < recipe.requiredItem.Length)
                 Array.Resize(ref recipe.requiredItem, length);
         }
+        long recipeMs = timing?.ElapsedMilliseconds ?? 0;
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
+        if (timing != null)
+            Console.WriteLine($"Vita: recipes setup_and_trim={recipeMs}ms gc={timing.ElapsedMilliseconds - recipeMs}ms");
         _recipesReady = true;
         Console.WriteLine("Vita: world recipes ready");
     }
@@ -330,7 +339,6 @@ public static class VitaLaunch
 
     public static void RecordMenuDraw(int mode)
     {
-        _menuCycle = true;
         if (!_firstMenuDrawn)
         {
             Console.WriteLine("Vita: drew menu frame, mode " + mode);
@@ -345,7 +353,13 @@ public static class VitaLaunch
 
     public static void RecordGameplayDraw()
     {
-        _menuCycle = false;
+        _gameplayCycle = _profileFrames;
+        if (_worldEntryStart != 0)
+        {
+            double milliseconds = (Stopwatch.GetTimestamp() - _worldEntryStart) * 1000.0 / Stopwatch.Frequency;
+            Console.WriteLine($"Vita: world first_draw={milliseconds:F2}ms");
+            _worldEntryStart = 0;
+        }
         if (_gameplayDrawn)
             return;
         _gameplayDrawn = true;

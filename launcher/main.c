@@ -154,19 +154,10 @@ bool __wrap_VitaGLGlue_SwapWindow(SDL_Window *window)
 {
     static unsigned frame;
     static unsigned swap_samples;
+    static SceUInt64 sample_start_us;
     static SceUInt64 swap_sum_us;
     static SceUInt64 swap_max_us;
     if (trace_graphics || profile_memory) ++frame;
-    if (profile_memory && frame % 300 == 0) {
-        SceKernelFreeMemorySizeInfo info = { .size = sizeof(info) };
-        sceKernelGetFreeMemorySize(&info);
-        char message[224];
-        snprintf(message, sizeof(message),
-                 "MEM frame=%u gc_heap=%lld KB gc_used=%lld KB free_user=%d KB free_cdram=%d KB free_phycont=%d KB\n",
-                 frame, mono_gc_get_heap_size() / 1024, mono_gc_get_used_size() / 1024,
-                 info.size_user / 1024, info.size_cdram / 1024, info.size_phycont / 1024);
-        output(message);
-    }
     if (trace_graphics && (frame <= 5 || frame == 120)) {
         GLint active_target = 0;
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &active_target);
@@ -178,17 +169,28 @@ bool __wrap_VitaGLGlue_SwapWindow(SDL_Window *window)
     SceUInt64 start = profile_memory ? sceKernelGetSystemTimeWide() : 0;
     bool result = __real_VitaGLGlue_SwapWindow(window);
     if (profile_memory) {
-        SceUInt64 elapsed = sceKernelGetSystemTimeWide() - start;
+        SceUInt64 now = sceKernelGetSystemTimeWide();
+        if (!sample_start_us) sample_start_us = start;
+        SceUInt64 elapsed = now - start;
         swap_sum_us += elapsed;
         if (elapsed > swap_max_us) swap_max_us = elapsed;
-        if (++swap_samples == 300) {
-            char message[192];
+        if (++swap_samples >= 300 || now - sample_start_us >= 5000000) {
+            char message[224];
             snprintf(message, sizeof(message),
-                     "SWAP frames=300 mean=%.2fms max=%.2fms blit_calls=%u blit_skipped=%u blit_ms=%.2f\n",
-                     (double)swap_sum_us / 300000.0,
+                     "SWAP frames=%u mean=%.2fms max=%.2fms blit_calls=%u blit_skipped=%u blit_ms=%.2f\n",
+                     swap_samples, (double)swap_sum_us / (1000.0 * swap_samples),
                      (double)swap_max_us / 1000.0,
                      blit_calls, blit_skipped, (double)blit_us / 1000.0);
             output(message);
+            SceKernelFreeMemorySizeInfo info = { .size = sizeof(info) };
+            if (sceKernelGetFreeMemorySize(&info) >= 0) {
+                snprintf(message, sizeof(message),
+                         "MEM frame=%u gc_heap=%lld KB gc_used=%lld KB free_user=%d KB free_cdram=%d KB free_phycont=%d KB\n",
+                         frame, mono_gc_get_heap_size() / 1024, mono_gc_get_used_size() / 1024,
+                         info.size_user / 1024, info.size_cdram / 1024, info.size_phycont / 1024);
+                output(message);
+            }
+            sample_start_us = now;
             swap_samples = 0;
             swap_sum_us = swap_max_us = 0;
             blit_calls = blit_skipped = 0;
@@ -357,8 +359,13 @@ int main(void)
     sceIoRemove(DATA "/launcher.log");
     log_fd = sceIoOpen(DATA "/launcher.log", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
     output("Terraria Vita: native launcher start\n");
-    scePowerSetArmClockFrequency(444);
-    scePowerSetBusClockFrequency(222);
+    int arm_result = scePowerSetArmClockFrequency(444);
+    int bus_result = scePowerSetBusClockFrequency(222);
+    char clock_line[144];
+    snprintf(clock_line, sizeof(clock_line), "CLOCK arm=%dMHz bus=%dMHz gpu=%dMHz arm_result=%#x bus_result=%#x\n",
+             scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(),
+             (unsigned int)arm_result, (unsigned int)bus_result);
+    output(clock_line);
     chdir(DATA);
     setenv("MONO_GC_PARAMS", "major=marksweep,nursery-size=4m,soft-heap-limit=204m", 1);
     setenv("MONO_DEBUG", "explicit-null-checks", 1);

@@ -180,9 +180,14 @@ executable's memory accounting and behavior on hardware still require validation
 `tools/verify-arm-aot-branches.py` checks the linked ELF's preserved ARM branch
 relocations against their encoded destinations. It validated 6,973 FNA, 1,132
 ReLogic and 21,038 Terraria method branches in this experimental build. A modified
-branch was rejected. With `profile-frames` present, the launcher also reports
-Mono heap and free Vita memory pools every 300 presented frames. One emulator run
-reported 49 MiB free user memory in the world with AOT, and a separate JIT run
+branch was rejected. With `profile-frames` present, `launcher.log` reports swap
+timings, Mono heap and free Vita memory pools after 300 presentations or on the
+first presentation after five seconds. `managed.log` uses the same limits for
+gameplay frames and includes time between presentations in `cycle_mean`. The
+`CLOCK` line in `launcher.log` records the startup clock requests and readbacks.
+The managed profile also records recipe setup and GC time, world decoding,
+liquid settling and time from world selection to the first gameplay draw.
+One emulator run reported 49 MiB free user memory in the world with AOT, and a separate JIT run
 reported 37 MiB. The AOT executable is substantially larger and emulator accounting
 of executable memory has not been validated against physical Vita hardware.
 
