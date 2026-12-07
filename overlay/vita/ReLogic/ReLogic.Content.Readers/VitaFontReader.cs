@@ -12,6 +12,8 @@ namespace ReLogic.Content.Readers;
 
 internal static class VitaFontReader
 {
+	private const int CachedPageLimit = 128 * 1024;
+	[ThreadStatic] private static byte[] _cachedPage;
 	internal sealed class StreamingLzxStream : Stream
 	{
 		private static readonly ConstructorInfo LzxCtor;
@@ -148,6 +150,15 @@ internal static class VitaFontReader
 			return totalRead;
 		}
 
+		public override int ReadByte()
+		{
+			if (_frameBuffer == null)
+				throw new ObjectDisposedException(nameof(StreamingLzxStream));
+			if (_frameOffset >= _frameLength && !DecodeNextFrame())
+				return -1;
+			return _frameBuffer[_frameOffset++];
+		}
+
 		private bool DecodeNextFrame()
 		{
 			if (_eof || _compressedRead >= _compressedSize || _totalDecompressed >= _decompressedSize)
@@ -249,6 +260,11 @@ internal static class VitaFontReader
 			payload = lzxStream;
 		}
 
+		byte[] cachedPage = _cachedPage;
+		_cachedPage = null;
+		byte[] texScratch = cachedPage ?? Array.Empty<byte>();
+		List<FontPage> keptPages = new List<FontPage>();
+		Texture2D pendingTexture = null;
 		try
 		{
 			using BinaryReader reader = new BinaryReader(payload, Encoding.UTF8, leaveOpen: true);
@@ -267,8 +283,6 @@ internal static class VitaFontReader
 			int pageCount = reader.ReadInt32();
 
 			DynamicSpriteFont font = new DynamicSpriteFont(spacing, lineSpacing, defaultCharacter);
-			List<FontPage> keptPages = new List<FontPage>();
-			byte[] texScratch = new byte[512 * 1024];
 
 			for (int p = 0; p < pageCount; p++)
 			{
@@ -287,7 +301,12 @@ internal static class VitaFontReader
 					{
 						if (texScratch.Length < dataSize)
 						{
+							// VitaGL uploads DXT textures one whole mip at a time.
+							// Size the buffer to the largest page seen so far and
+							// retain only the scratch used by common small fonts.
 							texScratch = new byte[dataSize];
+							if (dataSize <= CachedPageLimit)
+								cachedPage = texScratch;
 						}
 						ReadExact(payload, texScratch, 0, dataSize);
 						level0Length = dataSize;
@@ -308,16 +327,17 @@ internal static class VitaFontReader
 
 				if (ShouldKeepPage(p, characters))
 				{
-					Texture2D texture = new Texture2D(device, width, height, levelCount > 1, format);
-					texture.SetData(0, null, texScratch, 0, level0Length);
+					pendingTexture = new Texture2D(device, width, height, levelCount > 1, format);
+					pendingTexture.SetData(0, null, texScratch, 0, level0Length);
 					if (extraMips != null)
 					{
 						for (int i = 0; i < extraMips.Count; i++)
 						{
-							texture.SetData(i + 1, null, extraMips[i].Data, 0, extraMips[i].Length);
+							pendingTexture.SetData(i + 1, null, extraMips[i].Data, 0, extraMips[i].Length);
 						}
 					}
-					keptPages.Add(new FontPage(texture, glyphs, padding, characters, kerning));
+					keptPages.Add(new FontPage(pendingTexture, glyphs, padding, characters, kerning));
+					pendingTexture = null;
 				}
 
 				if (p >= 24 && keptPages.Count > 0)
@@ -329,8 +349,16 @@ internal static class VitaFontReader
 			font.SetPages(keptPages.ToArray());
 			return font;
 		}
+		catch
+		{
+			pendingTexture?.Dispose();
+			foreach (FontPage page in keptPages)
+				page.Texture.Dispose();
+			throw;
+		}
 		finally
 		{
+			_cachedPage = cachedPage;
 			lzxStream?.Dispose();
 		}
 	}
