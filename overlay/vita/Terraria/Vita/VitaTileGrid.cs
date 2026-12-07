@@ -27,6 +27,7 @@ public sealed class VitaTileGrid
     private const int ChunkShift = 7;
     private const int ColumnsPerChunk = 1 << ChunkShift;
     private const byte CheckingLiquid = 0x08; // Tile.checkingLiquid in Header3.
+    private const ushort Active = 0x20; // Tile.active in Header.
     private readonly Cell[][] _chunks;
     private readonly int _width;
     private readonly int _height;
@@ -46,6 +47,29 @@ public sealed class VitaTileGrid
         _columnReplacements = new byte[width];
         _width = width;
         _height = height;
+    }
+
+    public int FindNextLiquidInRow(int y, int x, int endX)
+    {
+        if ((uint)y >= (uint)_loadedHeight || x < 0 || endX > _loadedWidth || _hasReplacements)
+        {
+            for (; x < endX; x++)
+                if (this[x, y].liquid != 0)
+                    return x;
+            return endX;
+        }
+
+        while (x < endX)
+        {
+            int chunkIndex = x >> ChunkShift;
+            Cell[] chunk = _chunks[chunkIndex];
+            int limit = Math.Min(endX, (chunkIndex + 1) * ColumnsPerChunk);
+            int index = (x & (ColumnsPerChunk - 1)) * _loadedHeight + y;
+            for (; x < limit; x++, index += _loadedHeight)
+                if (chunk[index].Liquid != 0)
+                    return x;
+        }
+        return endX;
     }
 
     public Tile this[int x, int y]
@@ -126,6 +150,40 @@ public sealed class VitaTileGrid
                 return y;
         }
         return endY;
+    }
+
+    public int CollectColumnTileUsage(int x, int startY, int endY, bool[] tileTypes, bool[] wallTypes)
+    {
+        int active = 0;
+        if ((uint)x >= (uint)_loadedWidth || startY < 0 || endY > _loadedHeight ||
+            (_hasReplacements && _columnReplacements[x] != 0))
+        {
+            for (int y = startY; y < endY; y++)
+            {
+                Tile tile = this[x, y];
+                if (tile.active())
+                {
+                    active++;
+                    tileTypes[tile.type] = true;
+                }
+                wallTypes[tile.wall] = true;
+            }
+            return active;
+        }
+
+        Cell[] chunk = _chunks[x >> ChunkShift];
+        int columnStart = (x & (ColumnsPerChunk - 1)) * _loadedHeight;
+        for (int index = columnStart + startY; index < columnStart + endY; index++)
+        {
+            ref Cell cell = ref chunk[index];
+            if ((cell.Header & Active) != 0)
+            {
+                active++;
+                tileTypes[cell.Type] = true;
+            }
+            wallTypes[cell.Wall] = true;
+        }
+        return active;
     }
 
     // The world file stores runs of identical tiles within a column.

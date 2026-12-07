@@ -1133,5 +1133,17 @@
     "Reason": "Skip runs without temporary tiles directly in Vita columns",
     "Before": "\t\t\t\tif (Main.tile[i, j].type == 127 || Main.tile[i, j].type == 504)\n\t\t\t\t{\n\t\t\t\t\tWorldGen.KillTile(i, j);\n\t\t\t\t}",
     "After": "\t\t\t\tj = Main.tile.FindNextTileOfEitherType(i, j, Main.maxTilesY, 127, 504);\n\t\t\t\tif (j == Main.maxTilesY)\n\t\t\t\t{\n\t\t\t\t\tbreak;\n\t\t\t\t}\n\t\t\t\tWorldGen.KillTile(i, j);"
+  },
+  {
+    "File": "Terraria/Terraria/Liquid.cs",
+    "Reason": "Find the next wet cell in row order before settling it",
+    "Before": "\t\t\tfor (int i = 4; i < Main.maxTilesX - 4; i++)\n\t\t\t{\n\t\t\t\tif (Main.tile[i, num].liquid != 0)\n\t\t\t\t{\n\t\t\t\t\tSettleWaterAt(i, num);\n\t\t\t\t}\n\t\t\t}",
+    "After": "\t\t\tint endX = Main.maxTilesX - 4;\n\t\t\tfor (int i = Main.tile.FindNextLiquidInRow(num, 4, endX); i < endX; i = Main.tile.FindNextLiquidInRow(num, i + 1, endX))\n\t\t\t{\n\t\t\t\tSettleWaterAt(i, num);\n\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Count terrain and wall usage directly in packed Vita columns",
+    "Before": "\t\t\t\tfor (int l = num2; l < num3; l++)\n\t\t\t\t{\n\t\t\t\t\tif (Main.tile[k, l].active())\n\t\t\t\t\t{\n\t\t\t\t\t\tcurrentActiveTiles++;\n\t\t\t\t\t\thasTile[Main.tile[k, l].type] = true;\n\t\t\t\t\t}\n\t\t\t\t\thasWall[Main.tile[k, l].wall] = true;\n\t\t\t\t}",
+    "After": "\t\t\t\tcurrentActiveTiles += Main.tile.CollectColumnTileUsage(k, num2, num3, hasTile, hasWall);"
   }
 ]

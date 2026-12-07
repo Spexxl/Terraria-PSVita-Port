@@ -193,6 +193,33 @@ internal static class Program
             scanGrid.FindNextTileOfEitherType(128, 0, 8, 127, 504) == 3 &&
             scanGrid.FindNextTileOfEitherType(128, 4, 8, 127, 504) == 8,
             "Temporary tile scans preserve order across packed and aliased columns");
+        scanGrid[128, 2].liquid = 30;
+        var rowGrid = new Terraria.VitaTileGrid(260, 8);
+        rowGrid.Reset(260, 8, populate: true);
+        rowGrid[128, 2].liquid = 30;
+        rowGrid[255, 2].liquid = 70;
+        Check(rowGrid.FindNextLiquidInRow(2, 4, 259) == 128 &&
+            rowGrid.FindNextLiquidInRow(2, 129, 259) == 255 &&
+            rowGrid.FindNextLiquidInRow(2, 129, 255) == 255,
+            "Liquid row scans visit increasing columns across chunk boundaries");
+        rowGrid[128, 2].liquid = 0;
+        rowGrid[130, 2] = scanGrid[128, 2];
+        Check(rowGrid.FindNextLiquidInRow(2, 129, 250) == 130 &&
+            rowGrid.FindNextLiquidInRow(2, 131, 250) == 250,
+            "Liquid row scans observe mutations and honor explicit references and the end bound");
+        scanGrid[128, 3].type = 2;
+        scanGrid[128, 3].active(true);
+        scanGrid[128, 3].inActive(true);
+        scanGrid[128, 2].type = 3;
+        scanGrid[128, 2].wall = 1;
+        var tileTypes = new bool[4];
+        var wallTypes = new bool[2];
+        Check(scanGrid.CollectColumnTileUsage(128, 2, 4, tileTypes, wallTypes) == 1 &&
+            tileTypes[2] && !tileTypes[3] && wallTypes[1] && wallTypes[0],
+            "Column usage includes actuated active tiles and walls behind inactive tiles");
+        Array.Clear(tileTypes, 0, tileTypes.Length);
+        Check(scanGrid.CollectColumnTileUsage(127, 2, 4, tileTypes, wallTypes) == 1 && tileTypes[2],
+            "Column usage counts explicitly referenced tiles");
         bool negativeBoundsRejected = false;
         try { _ = chunkGrid[-1, 0]; }
         catch (IndexOutOfRangeException) { negativeBoundsRejected = true; }
