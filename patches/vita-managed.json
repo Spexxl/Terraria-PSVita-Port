@@ -1115,5 +1115,11 @@
     "Reason": "Write one successful world load timing sample per attempt",
     "Before": "\t\t\t\tNPC.SetWorldSpecificMonstersByWorldID();",
     "After": "\t\t\t\tNPC.SetWorldSpecificMonstersByWorldID();\n\t\t\t\tif (vitaLoadTime != null)\n\t\t\t\t{\n\t\t\t\t\tConsole.WriteLine($\"Vita: world decode={vitaDecodeMs}ms prep={vitaBeforeLiquidsMs - vitaDecodeMs}ms liquid_prepass={vitaBeforeSettleMs - vitaBeforeLiquidsMs}ms liquid_settle={vitaAfterSettleMs - vitaBeforeSettleMs}ms settle_steps={num4} cleanup={vitaLoadTime.ElapsedMilliseconds - vitaAfterSettleMs}ms\");\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria.IO/WorldFile.cs",
+    "Reason": "Decode repeated tiles into contiguous Vita column cells",
+    "Before": "\t\t\t\twhile (num3 > 0)\n\t\t\t\t{\n\t\t\t\t\tj++;\n\t\t\t\t\tMain.tile[i, j].CopyFrom(tile);\n\t\t\t\t\tnum3--;\n\t\t\t\t}",
+    "After": "\t\t\t\tif (num3 > 0)\n\t\t\t\t{\n\t\t\t\t\tMain.tile.RepeatTileBelow(i, j, num3);\n\t\t\t\t\tj += num3;\n\t\t\t\t}"
   }
 ]

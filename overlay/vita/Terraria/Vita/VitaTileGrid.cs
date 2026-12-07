@@ -72,6 +72,28 @@ public sealed class VitaTileGrid
         }
     }
 
+    // The world file stores runs of identical tiles within a column.
+    public void RepeatTileBelow(int x, int y, int count)
+    {
+        if ((uint)x >= (uint)_loadedWidth || (uint)y >= (uint)_loadedHeight ||
+            count < 0 || count >= _loadedHeight - y)
+            throw new IndexOutOfRangeException();
+
+        if (_hasReplacements && _columnReplacements[x] != 0)
+        {
+            Tile source = this[x, y];
+            for (int i = 1; i <= count; i++)
+                this[x, y + i].CopyFrom(source);
+            return;
+        }
+
+        Cell[] chunk = _chunks[x >> ChunkShift];
+        int sourceIndex = (x & (ColumnsPerChunk - 1)) * _loadedHeight + y;
+        Cell value = chunk[sourceIndex];
+        for (int i = 1; i <= count; i++)
+            chunk[sourceIndex + i] = value;
+    }
+
     public void Reset(int width, int height, bool populate)
     {
         if ((uint)width > (uint)_width || (uint)height > (uint)_height)

@@ -140,6 +140,25 @@ internal static class Program
         Check(chunkGrid[127, 2].type == 11 && chunkGrid[128, 2].type == 22 &&
             chunkGrid[255, 3].wall == 33 && chunkGrid[256, 3].wall == 44,
             "Chunk shift boundaries map adjacent columns independently");
+        chunkGrid[127, 0].wall = 91;
+        chunkGrid[127, 0].liquid = 155;
+        chunkGrid[127, 0].wire(true);
+        chunkGrid.RepeatTileBelow(127, 0, 3);
+        Check(chunkGrid[127, 3].wall == 91 && chunkGrid[127, 3].liquid == 155 &&
+            chunkGrid[127, 3].wire() && chunkGrid[128, 0].wall == 0,
+            "Tile runs fill through the end of a column without affecting the next chunk");
+        chunkGrid[127, 1].wall = 17;
+        Check(chunkGrid[127, 0].wall == 91 && chunkGrid[127, 2].wall == 91,
+            "Packed tile runs copy values into independent cells");
+        chunkGrid[128, 1] = chunkGrid[256, 3];
+        chunkGrid[128, 0].type = 108;
+        chunkGrid.RepeatTileBelow(128, 0, 2);
+        Check(chunkGrid[256, 3].type == 108 && chunkGrid[128, 2].type == 108,
+            "Tile runs preserve explicitly aliased destination cells");
+        bool invalidRunRejected = false;
+        try { chunkGrid.RepeatTileBelow(127, 2, 2); }
+        catch (IndexOutOfRangeException) { invalidRunRejected = true; }
+        Check(invalidRunRejected, "Malformed tile runs cannot spill into the next column");
         bool negativeBoundsRejected = false;
         try { _ = chunkGrid[-1, 0]; }
         catch (IndexOutOfRangeException) { negativeBoundsRejected = true; }
