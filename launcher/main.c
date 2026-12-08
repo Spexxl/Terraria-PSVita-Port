@@ -361,10 +361,16 @@ int main(void)
     output("Terraria Vita: native launcher start\n");
     int arm_result = scePowerSetArmClockFrequency(444);
     int bus_result = scePowerSetBusClockFrequency(222);
-    char clock_line[144];
-    snprintf(clock_line, sizeof(clock_line), "CLOCK arm=%dMHz bus=%dMHz gpu=%dMHz arm_result=%#x bus_result=%#x\n",
-             scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(),
-             (unsigned int)arm_result, (unsigned int)bus_result);
+    // The GPU starts on its lowest clock; raise it (and the crossbar) to the
+    // console maximum before creating the graphics context.
+    int gpu_before = scePowerGetGpuClockFrequency();
+    int xbar_before = scePowerGetGpuXbarClockFrequency();
+    int gpu_result = scePowerSetGpuClockFrequency(166);
+    int xbar_result = scePowerSetGpuXbarClockFrequency(166);
+    char clock_line[192];
+    snprintf(clock_line, sizeof(clock_line), "CLOCK arm=%dMHz bus=%dMHz gpu=%dMHz xbar=%dMHz arm_result=%#x bus_result=%#x gpu_result=%#x xbar_result=%#x gpu_before=%d xbar_before=%d\n",
+             scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(), scePowerGetGpuXbarClockFrequency(),
+             (unsigned int)arm_result, (unsigned int)bus_result, (unsigned int)gpu_result, (unsigned int)xbar_result, gpu_before, xbar_before);
     output(clock_line);
     chdir(DATA);
     setenv("MONO_GC_PARAMS", "major=marksweep,nursery-size=4m,soft-heap-limit=204m", 1);
