@@ -1757,5 +1757,11 @@
     "Reason": "Cache the static resource panel and keep its hover bounds",
     "Before": "resourceDrawSettings.GetTextureMethod = ManaPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _mpSegmentsCount;",
     "After": "resourceDrawSettings.GetTextureMethod = ManaPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tif (!VitaHudCache.Instance.TryDrawPanel(2, resourceDrawSettings, 0, spriteBatch, ref isHovered))\n\t\t{\n\t\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\t}\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _mpSegmentsCount;"
+  },
+  {
+    "File": "Terraria/Terraria/SceneMetrics.cs",
+    "Reason": "Size the biome zone scan for the native Vita screen instead of a 1920x1200 desktop",
+    "Before": "\tpublic static readonly Point ZoneScanSize = new Point(AssumedConstantScreenSize.X / 16 + ZoneScanPadding * 2 - 1, AssumedConstantScreenSize.Y / 16 + ZoneScanPadding * 2 - 1);",
+    "After": "\t// Vita: the zone scan only needs the native 960x544 screen plus padding.\n\tpublic static readonly Point ZoneScanSize = new Point(960 / 16 + ZoneScanPadding * 2 - 1, 544 / 16 + ZoneScanPadding * 2 - 1);"
   }
 ]
