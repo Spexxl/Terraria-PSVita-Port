@@ -282,6 +282,10 @@ int __wrap_sceIoGetstat(const char *path, SceIoStat *stat)
 {
     /* The reference backend selects its single-thread mode with a file probe. */
     if (strcmp(path, "ux0:data/StardewValley/vita-gl-same-thread") == 0) {
+        /* Keep the default single-thread path; allow an opt-in render thread
+           experiment by creating ux0:data/Terraria/use-render-thread. */
+        if (access(DATA "/use-render-thread", F_OK) == 0)
+            return __real_sceIoGetstat(path, stat);
         memset(stat, 0, sizeof(*stat));
         return 0;
     }
