@@ -19,6 +19,81 @@ public partial class MapRenderer
     private static Point _vitaMapSection;
     private static int _vitaMapRowsPrepared = -1;
     private static bool _vitaMapHasPixels;
+    private static bool _vitaFullscreenMapOpen;
+
+    internal static void FinishVitaMapLoad()
+    {
+        if (!Main.loadMap)
+            return;
+
+        // WorldMap.Load has already read the save. Release the world loader
+        // without allocating GPU targets while gameplay is still loading.
+        Main.loadMapLastX = 0;
+        Main.loadMap = false;
+        Main.loadMapLock = false;
+    }
+
+    internal static void UpdateVitaFullscreenMap()
+    {
+        if (!Main.mapFullscreen || !Main.mapEnabled || Main.gameMenu || WorldGen.generatingWorld)
+        {
+            if (_vitaFullscreenMapOpen)
+                ReleaseVitaFullscreenMap();
+            Main.updateMap = null;
+            return;
+        }
+
+        _vitaFullscreenMapOpen = true;
+        if (Main.clearMap || Main.refreshMap || !Main.mapReady)
+        {
+            Main.sectionManager.ClearMapDraw();
+            Main.refreshMap = false;
+            Main.clearMap = true;
+            DrawToMap(Rectangle.Empty);
+        }
+
+        if (!Main.mapEnabled)
+        {
+            // The graphics allocation failed. Leave gameplay out of the map view.
+            Main.mapFullscreen = false;
+            return;
+        }
+
+        var start = TimeLogger.Start();
+        UpdateVitaMapSections(Main.sectionManager, Main.player[Main.myPlayer].position, start);
+        TimeLogger.MapSectionUpdate.AddTime(start);
+
+        if (Main.updateMap.HasValue && !Main.gamePaused)
+        {
+            DrawToMap(Main.updateMap.Value);
+            Main.updateMap = null;
+        }
+        else if (ChangesQueued)
+        {
+            DrawToMap(Rectangle.Empty);
+        }
+    }
+
+    private static void ReleaseVitaFullscreenMap()
+    {
+        _vitaFullscreenMapOpen = false;
+        Main.mapReady = false;
+        _vitaMapSectionOwner = null;
+        _vitaMapRowsPrepared = -1;
+        _vitaMapSectionTexture?.Dispose();
+        _vitaMapSectionTexture = null;
+        for (int x = 0; x < numTargetsX; x++)
+        {
+            for (int y = 0; y < numTargetsY; y++)
+            {
+                mapTarget[x, y]?.Dispose();
+                mapTarget[x, y] = null;
+                initMap[x, y] = false;
+                mapWasContentLost[x, y] = false;
+                changeQueues[x, y].Clear();
+            }
+        }
+    }
 
     internal static void UpdateVitaMapSections(WorldSections sections, Vector2 playerPosition,
         TimeLogger.StartTimestamp frameStart)

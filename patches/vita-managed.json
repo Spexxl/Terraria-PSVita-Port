@@ -1149,17 +1149,10 @@
   },
   {
     "File": "Terraria/Terraria/Main.cs",
-    "Reason": "Wait for map clears and refreshes before preparing Vita map sections",
-    "Before": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (!gameMenu && !WorldGen.generatingWorld)",
-    "After": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (mapEnabled && !clearMap && !refreshMap && !gameMenu && !WorldGen.generatingWorld)",
-    "PreviousAfter": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (mapEnabled && !gameMenu && !WorldGen.generatingWorld)"
-  },
-  {
-    "File": "Terraria/Terraria/Main.cs",
-    "Reason": "Resume the current Vita map section within the draw budget",
-    "Before": "\t\t\t\tint num3 = 0;\n\t\t\t\tint x;\n\t\t\t\tint y;\n\t\t\t\twhile (fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))\n\t\t\t\t{\n\t\t\t\t\tif (DebugOptions.unlockMap != 0 && sectionManager.SectionLoaded(x, y))\n\t\t\t\t\t{\n\t\t\t\t\t\tMap.UnlockMapSection(x, y);\n\t\t\t\t\t}\n\t\t\t\t\tMapRenderer.DrawToMap_Section(x, y);\n\t\t\t\t\tnum3++;\n\t\t\t\t}\n\t\t\t\tif (num3 == 0 && !refreshMap)\n\t\t\t\t{\n\t\t\t\t\tDebugOptions.unlockMap = 0;\n\t\t\t\t}\n",
-    "After": "\t\t\t\tMapRenderer.UpdateVitaMapSections(sectionManager, player[myPlayer].position, fromTimestamp4);\n",
-    "PreviousAfter": "\t\t\t\tint num3 = 0;\n\t\t\t\tint x;\n\t\t\t\tint y;\n\t\t\t\twhile (mapEnabled && fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))\n\t\t\t\t{\n\t\t\t\t\tif (DebugOptions.unlockMap != 0 && sectionManager.SectionLoaded(x, y))\n\t\t\t\t\t{\n\t\t\t\t\t\tMap.UnlockMapSection(x, y);\n\t\t\t\t\t}\n\t\t\t\t\tMapRenderer.DrawToMap_Section(x, y);\n\t\t\t\t\tnum3++;\n\t\t\t\t}\n\t\t\t\tif (num3 == 0 && !refreshMap)\n\t\t\t\t{\n\t\t\t\t\tDebugOptions.unlockMap = 0;\n\t\t\t\t}\n"
+    "Reason": "Keep world map updates running and render only the fullscreen map on Vita",
+    "Before": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (!gameMenu && !WorldGen.generatingWorld)\n\t\t\t{\n\t\t\t\tTimeLogger.StartTimestamp fromTimestamp4 = TimeLogger.Start();\n\t\t\t\tint num3 = 0;\n\t\t\t\tint x;\n\t\t\t\tint y;\n\t\t\t\twhile (fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))\n\t\t\t\t{\n\t\t\t\t\tif (DebugOptions.unlockMap != 0 && sectionManager.SectionLoaded(x, y))\n\t\t\t\t\t{\n\t\t\t\t\t\tMap.UnlockMapSection(x, y);\n\t\t\t\t\t}\n\t\t\t\t\tMapRenderer.DrawToMap_Section(x, y);\n\t\t\t\t\tnum3++;\n\t\t\t\t}\n\t\t\t\tif (num3 == 0 && !refreshMap)\n\t\t\t\t{\n\t\t\t\t\tDebugOptions.unlockMap = 0;\n\t\t\t\t}\n\t\t\t\tTimeLogger.MapSectionUpdate.AddTime(fromTimestamp4);\n\t\t\t}\n\t\t\tif (updateMap.HasValue && !gamePaused)\n\t\t\t{\n\t\t\t\tif (refreshMap)\n\t\t\t\t{\n\t\t\t\t\trefreshMap = false;\n\t\t\t\t\tsectionManager.ClearMapDraw();\n\t\t\t\t}\n\t\t\t\tMapRenderer.DrawToMap(updateMap.Value);\n\t\t\t\tupdateMap = null;\n\t\t\t}\n\t\t\telse if (MapRenderer.ChangesQueued)\n\t\t\t{\n\t\t\t\tMapRenderer.DrawToMap(Microsoft.Xna.Framework.Rectangle.Empty);\n\t\t\t}\n\t\t}\n",
+    "After": "\t\tMapUpdateQueue.Update();\n\t\tMapRenderer.UpdateVitaFullscreenMap();\n",
+    "PreviousAfter": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (mapEnabled && !clearMap && !refreshMap && !gameMenu && !WorldGen.generatingWorld)\n\t\t\t{\n\t\t\t\tTimeLogger.StartTimestamp fromTimestamp4 = TimeLogger.Start();\n\t\t\t\tMapRenderer.UpdateVitaMapSections(sectionManager, player[myPlayer].position, fromTimestamp4);\n\t\t\t\tTimeLogger.MapSectionUpdate.AddTime(fromTimestamp4);\n\t\t\t}\n\t\t\tif (updateMap.HasValue && !gamePaused)\n\t\t\t{\n\t\t\t\tif (refreshMap)\n\t\t\t\t{\n\t\t\t\t\trefreshMap = false;\n\t\t\t\t\tsectionManager.ClearMapDraw();\n\t\t\t\t}\n\t\t\t\tMapRenderer.DrawToMap(updateMap.Value);\n\t\t\t\tupdateMap = null;\n\t\t\t}\n\t\t\telse if (MapRenderer.ChangesQueued)\n\t\t\t{\n\t\t\t\tMapRenderer.DrawToMap(Microsoft.Xna.Framework.Rectangle.Empty);\n\t\t\t}\n\t\t}\n"
   },
   {
     "File": "Terraria/Terraria/MapRenderer.cs",
@@ -1232,5 +1225,41 @@
     "Reason": "Skip liquid geometry work when the tile and all four neighbors are dry",
     "Before": "\t\tint num9 = 0;\n\t\tbool flag = false;\n\t\tbool flag2 = false;\n\t\tbool flag3 = false;\n\t\tbool flag4 = false;\n\t\tbool flag5 = false;\n\t\tint num10 = 0;\n\t\tbool flag6 = false;\n\t\tint num11 = tileCache.slope();",
     "After": "\t\tif ((num | num3 | num5 | num7 | tileCache.liquid) == 0)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tint num9 = 0;\n\t\tbool flag = false;\n\t\tbool flag2 = false;\n\t\tbool flag3 = false;\n\t\tbool flag4 = false;\n\t\tbool flag5 = false;\n\t\tint num10 = 0;\n\t\tbool flag6 = false;\n\t\tint num11 = tileCache.slope();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Finish the Vita save map handshake without creating render targets at world load",
+    "Before": "\t\tif (loadMap)\n\t\t{\n\t\t\trefreshMap = false;\n\t\t\tMapRenderer.DrawToMap(default(Microsoft.Xna.Framework.Rectangle));\n\t\t}",
+    "After": "\t\tMapRenderer.FinishVitaMapLoad();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Use fullscreen as the only map mode on Vita",
+    "Before": "public static int mapStyle = 1;",
+    "After": "public static readonly int mapStyle = 0;"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Keep the fullscreen map button and remove Vita HUD map modes",
+    "Before": "\t\t\tfor (int k = 0; k < 4; k++)\n\t\t\t{\n\t\t\t\tint num15 = 255;\n\t\t\t\tint num16 = num12 + k * 32 - num14;\n\t\t\t\tint num17 = num13;\n\t\t\t\tif (flag)\n\t\t\t\t{\n\t\t\t\t\tnum16 = num12;\n\t\t\t\t\tnum17 = num13 + k * 32 - num14;\n\t\t\t\t}\n\t\t\t\tint num18 = k;\n\t\t\t\tnum15 = 120;\n\t\t\t\tif (k > 0 && mapStyle == k - 1)\n\t\t\t\t{\n\t\t\t\t\tnum15 = 200;\n\t\t\t\t}\n\t\t\t\tif (mouseX >= num16 && mouseX <= num16 + 32 && mouseY >= num17 && mouseY <= num17 + 30 && !PlayerInput.IgnoreMouseInterface)\n\t\t\t\t{\n\t\t\t\t\tnum15 = 255;\n\t\t\t\t\tnum18 += 4;\n\t\t\t\t\tplayer[myPlayer].mouseInterface = true;\n\t\t\t\t\tstate = k;\n\t\t\t\t\tif (mouseLeft && mouseLeftRelease)\n\t\t\t\t\t{\n\t\t\t\t\t\tif (k == 0)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tplayerInventory = false;\n\t\t\t\t\t\t\tplayer[myPlayer].SetTalkNPC(-1);\n\t\t\t\t\t\t\tnpcChatCornerItem = 0;\n\t\t\t\t\t\t\tSoundEngine.PlaySound(10);\n\t\t\t\t\t\t\tmapFullscreenScale = 2.5f;\n\t\t\t\t\t\t\tMapPylonTile = new Point16(-1, -1);\n\t\t\t\t\t\t\tmapFullscreen = true;\n\t\t\t\t\t\t\tresetMapFull = true;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (k == 1)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tmapStyle = 0;\n\t\t\t\t\t\t\tSoundEngine.PlaySound(12);\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (k == 2)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tmapStyle = 1;\n\t\t\t\t\t\t\tSoundEngine.PlaySound(12);\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (k == 3)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tmapStyle = 2;\n\t\t\t\t\t\t\tSoundEngine.PlaySound(12);\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tspriteBatch.Draw(TextureAssets.MapIcon[num18].Value, new Vector2(num16, num17), new Microsoft.Xna.Framework.Rectangle(0, 0, TextureAssets.MapIcon[num18].Width(), TextureAssets.MapIcon[num18].Height()), new Microsoft.Xna.Framework.Color(num15, num15, num15, num15), 0f, default(Vector2), 1f, SpriteEffects.None, 0f);\n\t\t\t}\n\t\t}\n",
+    "After": "\t\t\tint opacity = 120;\n\t\t\tint icon = 0;\n\t\t\tif (mouseX >= num12 && mouseX <= num12 + 32 && mouseY >= num13 && mouseY <= num13 + 30 && !PlayerInput.IgnoreMouseInterface)\n\t\t\t{\n\t\t\t\topacity = 255;\n\t\t\t\ticon = 4;\n\t\t\t\tplayer[myPlayer].mouseInterface = true;\n\t\t\t\tstate = 0;\n\t\t\t\tif (mouseLeft && mouseLeftRelease)\n\t\t\t\t{\n\t\t\t\t\tplayerInventory = false;\n\t\t\t\t\tplayer[myPlayer].SetTalkNPC(-1);\n\t\t\t\t\tnpcChatCornerItem = 0;\n\t\t\t\t\tSoundEngine.PlaySound(10);\n\t\t\t\t\tmapFullscreenScale = 2.5f;\n\t\t\t\t\tMapPylonTile = new Point16(-1, -1);\n\t\t\t\t\tmapFullscreen = true;\n\t\t\t\t\tresetMapFull = true;\n\t\t\t\t}\n\t\t\t}\n\t\t\tTexture2D texture = TextureAssets.MapIcon[icon].Value;\n\t\t\tspriteBatch.Draw(texture, new Vector2(num12, num13), null, new Microsoft.Xna.Framework.Color(opacity, opacity, opacity, opacity));\n\t\t}\n"
+  },
+  {
+    "File": "Terraria/Terraria/Player.cs",
+    "Reason": "Remove minimap and overlay input controls from the Vita build",
+    "Before": "\t\t\t\telse\n\t\t\t\t{\n\t\t\t\t\tif (Main.mapStyle == 1)\n\t\t\t\t\t{\n\t\t\t\t\t\tif (mapZoomIn)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapMinimapScale *= 1.025f;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (mapZoomOut)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapMinimapScale *= 0.975f;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (mapAlphaUp)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapMinimapAlpha += 0.015f;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (mapAlphaDown)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapMinimapAlpha -= 0.015f;\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t\telse if (Main.mapStyle == 2)\n\t\t\t\t\t{\n\t\t\t\t\t\tif (mapZoomIn)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapOverlayScale *= 1.05f;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (mapZoomOut)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapOverlayScale *= 0.95f;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (mapAlphaUp)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapOverlayAlpha += 0.015f;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (mapAlphaDown)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tMain.mapOverlayAlpha -= 0.015f;\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t\tif (mapStyle)\n\t\t\t\t\t{\n\t\t\t\t\t\tif (releaseMapStyle)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tSoundEngine.PlaySound(12);\n\t\t\t\t\t\t\tMain.mapStyle++;\n\t\t\t\t\t\t\tif (Main.mapStyle > 2)\n\t\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\tMain.mapStyle = 0;\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}\n\t\t\t\t\t\treleaseMapStyle = false;\n\t\t\t\t\t}\n\t\t\t\t\telse\n\t\t\t\t\t{\n\t\t\t\t\t\treleaseMapStyle = true;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tif (mapFullScreen)",
+    "After": "\t\t\t\t// Vita keeps only the fullscreen map.\n\t\t\t\tif (mapFullScreen)"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Queue GPU pixel changes only when the fullscreen map is open",
+    "Before": "\t\tif (!Main.refreshMap)\n\t\t{\n\t\t\tint num = x / textureMaxWidth;",
+    "After": "\t\tif (Main.mapFullscreen && !Main.refreshMap)\n\t\t{\n\t\t\tint num = x / textureMaxWidth;"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Clear saved map data on world switch even if no GPU map was opened",
+    "Before": "\t\tif (Main.mapReady)\n\t\t{\n\t\t\tfor (int i = 0; i < lastMaxTilesX; i++)",
+    "After": "\t\tif (Main.Map != null)\n\t\t{\n\t\t\tfor (int i = 0; i < lastMaxTilesX; i++)"
   }
 ]

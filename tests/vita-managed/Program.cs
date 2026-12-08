@@ -79,6 +79,26 @@ internal static class Program
             prepare(map);
         Check(!(bool)hasPixels.GetValue(null) && pixels.All(pixel => pixel == Color.Transparent),
             "A blank Vita section can skip the upload without retaining stale pixels");
+
+        var main = typeof(Terraria.Main);
+        var loadMap = main.GetField("loadMap");
+        var loadMapLock = main.GetField("loadMapLock");
+        var mapReady = main.GetField("mapReady");
+        main.GetField("mapEnabled").SetValue(null, true);
+        main.GetField("mapFullscreen").SetValue(null, false);
+        loadMap.SetValue(null, true);
+        loadMapLock.SetValue(null, true);
+        renderer.GetMethod("FinishVitaMapLoad", privateStatic).Invoke(null, null);
+        Check(!(bool)loadMap.GetValue(null) && !(bool)loadMapLock.GetValue(null) && !(bool)mapReady.GetValue(null),
+            "Vita releases the saved map load without initializing the GPU map");
+
+        var mapOpen = renderer.GetField("_vitaFullscreenMapOpen", privateStatic);
+        mapOpen.SetValue(null, true);
+        mapReady.SetValue(null, true);
+        renderer.GetMethod("UpdateVitaFullscreenMap", privateStatic).Invoke(null, null);
+        Terraria.MapRenderer.QueueChange(width, height);
+        Check(!(bool)mapOpen.GetValue(null) && !(bool)mapReady.GetValue(null) && (int)rows.GetValue(null) == -1 &&
+            !Terraria.MapRenderer.ChangesQueued, "Closing the Vita map drops pending GPU work even with mapEnabled set");
     }
 
     private static void Main()
