@@ -995,13 +995,15 @@
     "File": "Terraria/Terraria.UI/GameInterfaceLayer.cs",
     "Reason": "Allow non-drawing logic GameInterfaceLayers to skip empty SpriteBatch Begin/End flushes",
     "Before": "\tpublic InterfaceScaleType ScaleType;\n\n\tpublic GameInterfaceLayer(string name, InterfaceScaleType scaleType)",
-    "After": "\tpublic InterfaceScaleType ScaleType;\n\n\tinternal bool NeedsSpriteBatch = true;\n\n\tpublic GameInterfaceLayer(string name, InterfaceScaleType scaleType)"
+    "After": "\tpublic InterfaceScaleType ScaleType;\n\n\tinternal bool NeedsSpriteBatch = true;\n\n\tinternal Func<bool> VitaBatchCondition;\n\n\tpublic GameInterfaceLayer(string name, InterfaceScaleType scaleType)",
+    "PreviousAfter": "\tpublic InterfaceScaleType ScaleType;\n\n\tinternal bool NeedsSpriteBatch = true;\n\n\tpublic GameInterfaceLayer(string name, InterfaceScaleType scaleType)"
   },
   {
     "File": "Terraria/Terraria.UI/GameInterfaceLayer.cs",
     "Reason": "Skip SpriteBatch Begin/End when NeedsSpriteBatch is false",
     "Before": "\t\tbool result = false;\n\t\tMain.spriteBatch.Begin(SpriteSortMode.Deferred, null, null, null, null, null, transformMatrix);\n\t\ttry\n\t\t{\n\t\t\tresult = DrawSelf();\n\t\t}\n\t\tcatch (Exception e)\n\t\t{\n\t\t\tTimeLogger.DrawException(e);\n\t\t}\n\t\tMain.spriteBatch.End();\n\t\treturn result;",
-    "After": "\t\tbool result = false;\n\t\tif (!NeedsSpriteBatch)\n\t\t{\n\t\t\ttry\n\t\t\t{\n\t\t\t\tresult = DrawSelf();\n\t\t\t}\n\t\t\tcatch (Exception e)\n\t\t\t{\n\t\t\t\tTimeLogger.DrawException(e);\n\t\t\t}\n\t\t\treturn result;\n\t\t}\n\t\tMain.spriteBatch.Begin(SpriteSortMode.Deferred, null, null, null, null, null, transformMatrix);\n\t\ttry\n\t\t{\n\t\t\tresult = DrawSelf();\n\t\t}\n\t\tcatch (Exception e)\n\t\t{\n\t\t\tTimeLogger.DrawException(e);\n\t\t}\n\t\tMain.spriteBatch.End();\n\t\treturn result;"
+    "After": "\t\tbool result = false;\n\t\tif (!NeedsSpriteBatch || (VitaBatchCondition != null && !VitaBatchCondition()))\n\t\t{\n\t\t\ttry\n\t\t\t{\n\t\t\t\tresult = DrawSelf();\n\t\t\t}\n\t\t\tcatch (Exception e)\n\t\t\t{\n\t\t\t\tTimeLogger.DrawException(e);\n\t\t\t}\n\t\t\treturn result;\n\t\t}\n\t\tMain.spriteBatch.Begin(SpriteSortMode.Deferred, null, null, null, null, null, transformMatrix);\n\t\ttry\n\t\t{\n\t\t\tresult = DrawSelf();\n\t\t}\n\t\tcatch (Exception e)\n\t\t{\n\t\t\tTimeLogger.DrawException(e);\n\t\t}\n\t\tMain.spriteBatch.End();\n\t\treturn result;",
+    "PreviousAfter": "\t\tbool result = false;\n\t\tif (!NeedsSpriteBatch)\n\t\t{\n\t\t\ttry\n\t\t\t{\n\t\t\t\tresult = DrawSelf();\n\t\t\t}\n\t\t\tcatch (Exception e)\n\t\t\t{\n\t\t\t\tTimeLogger.DrawException(e);\n\t\t\t}\n\t\t\treturn result;\n\t\t}\n\t\tMain.spriteBatch.Begin(SpriteSortMode.Deferred, null, null, null, null, null, transformMatrix);\n\t\ttry\n\t\t{\n\t\t\tresult = DrawSelf();\n\t\t}\n\t\tcatch (Exception e)\n\t\t{\n\t\t\tTimeLogger.DrawException(e);\n\t\t}\n\t\tMain.spriteBatch.End();\n\t\treturn result;"
   },
   {
     "File": "Terraria/Terraria/Main.cs",
@@ -1494,7 +1496,8 @@
     "File": "Terraria/Terraria.Graphics.Light/LegacyLighting.cs",
     "Reason": "Reuse legacy lighting for identical scan inputs and only clear cells outside the scanned rectangle",
     "Before": "\t\tfor (int i = num; i < num2; i++)\n\t\t{\n\t\t\tLightingState[] array = _states[i];\n\t\t\tfor (int j = num3; j < num4; j++)\n\t\t\t{\n\t\t\t\tLightingState obj = array[j];\n\t\t\t\tobj.R2 = 0f;\n\t\t\t\tobj.G2 = 0f;\n\t\t\t\tobj.B2 = 0f;\n\t\t\t\tobj.CrackedLight = false;\n\t\t\t\tobj.StopLight = false;\n\t\t\t\tobj.WetLight = false;\n\t\t\t\tobj.HoneyLight = false;\n\t\t\t}\n\t\t}\n\t\tif (Main.wofNPCIndex >= 0 && Main.player[Main.myPlayer].gross)",
-    "After": "\t\tRectangle scan = new Rectangle(\n\t\t\tUtils.Clamp(_expandedRectLeft, 5, Main.maxTilesX - 1),\n\t\t\tUtils.Clamp(_expandedRectTop, 5, Main.maxTilesY - 1), 0, 0);\n\t\tscan.Width = Utils.Clamp(_expandedRectRight, 5, Main.maxTilesX - 1) - scan.X;\n\t\tscan.Height = Utils.Clamp(_expandedRectBottom, 5, Main.maxTilesY - 1) - scan.Y;\n\t\tPlayer player = Main.LocalPlayer;\n\t\tbool wallOfFleshLight = Main.wofNPCIndex >= 0 && player.gross;\n\t\tbool cacheable = Mode == 3 && Main.netMode == 0 && !wallOfFleshLight\n\t\t\t&& !DebugOptions.devLightTilesCheat && !CaptureManager.Instance.IsCapturing;\n\t\tRectangle bounds = new Rectangle(_expandedRectLeft, _expandedRectTop, num2, num4);\n\t\tint vision = (player.nightVision ? 1 : 0) | (player.blind ? 2 : 0)\n\t\t\t| (player.blackout ? 4 : 0) | (player.headcovered ? 8 : 0);\n\t\tbool compare = cacheable && _vitaFinishedSwipes && _vitaLightBounds == bounds\n\t\t\t&& _scrX == (int)Math.Floor(_camera.UnscaledPosition.X / 16f)\n\t\t\t&& _scrY == (int)Math.Floor(_camera.UnscaledPosition.Y / 16f)\n\t\t\t&& _vitaLightScan == scan && _vitaLightVision == vision && _vitaLightPhases == RenderPhases\n\t\t\t&& SameVitaDynamicLights();\n\t\tMain.UpdateSceneMetrics();\n\t\t_tileScanner.Update();\n\t\t_vitaReuseSwipes = _tileScanner.ExportAndCompare(scan, _lightMap, new TileLightScannerOptions\n\t\t{\n\t\t\tDrawInvisibleWalls = Main.ShouldShowInvisibleBlocksAndWalls()\n\t\t}, compare);\n\t\t_vitaCacheCandidate = cacheable;\n\t\tif (_vitaReuseSwipes)\n\t\t{\n\t\t\tClearVitaTempLights();\n\t\t\tMain.renderCount = 0;\n\t\t\tTimeLogger.LightingInit.AddTime(fromTimestamp);\n\t\t\treturn;\n\t\t}\n\n\t\t_vitaFinishedSwipes = false;\n\t\t_vitaLightBounds = bounds;\n\t\t_vitaLightScan = scan;\n\t\t_vitaLightVision = vision;\n\t\t_vitaLightPhases = RenderPhases;\n\t\tif (cacheable)\n\t\t{\n\t\t\t_vitaPreviousLights.Clear();\n\t\t\tforeach (KeyValuePair<Point16, ColorTriplet> light in _tempLights)\n\t\t\t{\n\t\t\t\t_vitaPreviousLights.Add(light.Key, light.Value);\n\t\t\t}\n\t\t}\n\n\t\tint topInBuffer = scan.Top - _expandedRectTop;\n\t\tint bottomInBuffer = scan.Bottom - _expandedRectTop;\n\t\tfor (int i = 0; i < num2; i++)\n\t\t{\n\t\t\tLightingState[] column = _states[i];\n\t\t\tint worldX = i + _expandedRectLeft;\n\t\t\tif (wallOfFleshLight || worldX < scan.Left || worldX >= scan.Right)\n\t\t\t{\n\t\t\t\tClearVitaLightColumn(column, 0, num4);\n\t\t\t}\n\t\t\telse\n\t\t\t{\n\t\t\t\tClearVitaLightColumn(column, 0, topInBuffer);\n\t\t\t\tClearVitaLightColumn(column, bottomInBuffer, num4);\n\t\t\t}\n\t\t}\n\t\tif (wallOfFleshLight)"
+    "After": "\t\tRectangle scan = new Rectangle(\n\t\t\tUtils.Clamp(_expandedRectLeft, 5, Main.maxTilesX - 1),\n\t\t\tUtils.Clamp(_expandedRectTop, 5, Main.maxTilesY - 1), 0, 0);\n\t\tscan.Width = Utils.Clamp(_expandedRectRight, 5, Main.maxTilesX - 1) - scan.X;\n\t\tscan.Height = Utils.Clamp(_expandedRectBottom, 5, Main.maxTilesY - 1) - scan.Y;\n\t\tPlayer player = Main.LocalPlayer;\n\t\tbool wallOfFleshLight = Main.wofNPCIndex >= 0 && player.gross;\n\t\tbool cacheable = Mode == 3 && Main.netMode == 0 && !wallOfFleshLight\n\t\t\t&& !DebugOptions.devLightTilesCheat && !CaptureManager.Instance.IsCapturing;\n\t\tRectangle bounds = new Rectangle(_expandedRectLeft, _expandedRectTop, num2, num4);\n\t\tint vision = (player.nightVision ? 1 : 0) | (player.blind ? 2 : 0)\n\t\t\t| (player.blackout ? 4 : 0) | (player.headcovered ? 8 : 0);\n\t\tbool compare = cacheable && _vitaFinishedSwipes && _vitaLightBounds == bounds\n\t\t\t&& _scrX == (int)Math.Floor(_camera.UnscaledPosition.X / 16f)\n\t\t\t&& _scrY == (int)Math.Floor(_camera.UnscaledPosition.Y / 16f)\n\t\t\t&& _requestedArea.Right == _requestedRectRight && _requestedArea.Bottom == _requestedRectBottom\n\t\t\t&& _vitaLightScan == scan && _vitaLightVision == vision && _vitaLightPhases == RenderPhases\n\t\t\t&& SameVitaDynamicLights();\n\t\tMain.UpdateSceneMetrics();\n\t\t_tileScanner.Update();\n\t\t_vitaReuseSwipes = _tileScanner.ExportAndCompare(scan, _lightMap, new TileLightScannerOptions\n\t\t{\n\t\t\tDrawInvisibleWalls = Main.ShouldShowInvisibleBlocksAndWalls()\n\t\t}, compare);\n\t\t_vitaCacheCandidate = cacheable;\n\t\tif (_vitaReuseSwipes)\n\t\t{\n\t\t\tClearVitaTempLights();\n\t\t\tMain.renderCount = 0;\n\t\t\tTimeLogger.LightingInit.AddTime(fromTimestamp);\n\t\t\treturn;\n\t\t}\n\n\t\t_vitaFinishedSwipes = false;\n\t\t_vitaLightBounds = bounds;\n\t\t_vitaLightScan = scan;\n\t\t_vitaLightVision = vision;\n\t\t_vitaLightPhases = RenderPhases;\n\t\tif (cacheable)\n\t\t{\n\t\t\t_vitaPreviousLights.Clear();\n\t\t\tforeach (KeyValuePair<Point16, ColorTriplet> light in _tempLights)\n\t\t\t{\n\t\t\t\t_vitaPreviousLights.Add(light.Key, light.Value);\n\t\t\t}\n\t\t}\n\n\t\tint topInBuffer = scan.Top - _expandedRectTop;\n\t\tint bottomInBuffer = scan.Bottom - _expandedRectTop;\n\t\tfor (int i = 0; i < num2; i++)\n\t\t{\n\t\t\tLightingState[] column = _states[i];\n\t\t\tint worldX = i + _expandedRectLeft;\n\t\t\tif (wallOfFleshLight || worldX < scan.Left || worldX >= scan.Right)\n\t\t\t{\n\t\t\t\tClearVitaLightColumn(column, 0, num4);\n\t\t\t}\n\t\t\telse\n\t\t\t{\n\t\t\t\tClearVitaLightColumn(column, 0, topInBuffer);\n\t\t\t\tClearVitaLightColumn(column, bottomInBuffer, num4);\n\t\t\t}\n\t\t}\n\t\tif (wallOfFleshLight)",
+    "PreviousAfter": "\t\tRectangle scan = new Rectangle(\n\t\t\tUtils.Clamp(_expandedRectLeft, 5, Main.maxTilesX - 1),\n\t\t\tUtils.Clamp(_expandedRectTop, 5, Main.maxTilesY - 1), 0, 0);\n\t\tscan.Width = Utils.Clamp(_expandedRectRight, 5, Main.maxTilesX - 1) - scan.X;\n\t\tscan.Height = Utils.Clamp(_expandedRectBottom, 5, Main.maxTilesY - 1) - scan.Y;\n\t\tPlayer player = Main.LocalPlayer;\n\t\tbool wallOfFleshLight = Main.wofNPCIndex >= 0 && player.gross;\n\t\tbool cacheable = Mode == 3 && Main.netMode == 0 && !wallOfFleshLight\n\t\t\t&& !DebugOptions.devLightTilesCheat && !CaptureManager.Instance.IsCapturing;\n\t\tRectangle bounds = new Rectangle(_expandedRectLeft, _expandedRectTop, num2, num4);\n\t\tint vision = (player.nightVision ? 1 : 0) | (player.blind ? 2 : 0)\n\t\t\t| (player.blackout ? 4 : 0) | (player.headcovered ? 8 : 0);\n\t\tbool compare = cacheable && _vitaFinishedSwipes && _vitaLightBounds == bounds\n\t\t\t&& _scrX == (int)Math.Floor(_camera.UnscaledPosition.X / 16f)\n\t\t\t&& _scrY == (int)Math.Floor(_camera.UnscaledPosition.Y / 16f)\n\t\t\t&& _vitaLightScan == scan && _vitaLightVision == vision && _vitaLightPhases == RenderPhases\n\t\t\t&& SameVitaDynamicLights();\n\t\tMain.UpdateSceneMetrics();\n\t\t_tileScanner.Update();\n\t\t_vitaReuseSwipes = _tileScanner.ExportAndCompare(scan, _lightMap, new TileLightScannerOptions\n\t\t{\n\t\t\tDrawInvisibleWalls = Main.ShouldShowInvisibleBlocksAndWalls()\n\t\t}, compare);\n\t\t_vitaCacheCandidate = cacheable;\n\t\tif (_vitaReuseSwipes)\n\t\t{\n\t\t\tClearVitaTempLights();\n\t\t\tMain.renderCount = 0;\n\t\t\tTimeLogger.LightingInit.AddTime(fromTimestamp);\n\t\t\treturn;\n\t\t}\n\n\t\t_vitaFinishedSwipes = false;\n\t\t_vitaLightBounds = bounds;\n\t\t_vitaLightScan = scan;\n\t\t_vitaLightVision = vision;\n\t\t_vitaLightPhases = RenderPhases;\n\t\tif (cacheable)\n\t\t{\n\t\t\t_vitaPreviousLights.Clear();\n\t\t\tforeach (KeyValuePair<Point16, ColorTriplet> light in _tempLights)\n\t\t\t{\n\t\t\t\t_vitaPreviousLights.Add(light.Key, light.Value);\n\t\t\t}\n\t\t}\n\n\t\tint topInBuffer = scan.Top - _expandedRectTop;\n\t\tint bottomInBuffer = scan.Bottom - _expandedRectTop;\n\t\tfor (int i = 0; i < num2; i++)\n\t\t{\n\t\t\tLightingState[] column = _states[i];\n\t\t\tint worldX = i + _expandedRectLeft;\n\t\t\tif (wallOfFleshLight || worldX < scan.Left || worldX >= scan.Right)\n\t\t\t{\n\t\t\t\tClearVitaLightColumn(column, 0, num4);\n\t\t\t}\n\t\t\telse\n\t\t\t{\n\t\t\t\tClearVitaLightColumn(column, 0, topInBuffer);\n\t\t\t\tClearVitaLightColumn(column, bottomInBuffer, num4);\n\t\t\t}\n\t\t}\n\t\tif (wallOfFleshLight)"
   },
   {
     "File": "Terraria/Terraria.Graphics.Light/LegacyLighting.cs",
@@ -1567,5 +1570,192 @@
     "Reason": "Skip dark cells in Trippy sweeps without changing attenuation around lit tiles",
     "Before": "\t\t\t\t\t\tLightingState lightingState = array[j];\n\t\t\t\t\t\tbool flag3;\n\t\t\t\t\t\tbool flag2 = (flag3 = false);\n",
     "After": "\t\t\t\t\t\tLightingState lightingState = array[j];\n\t\t\t\t\t\tif (num4 <= 0f && num5 <= 0f && num6 <= 0f\n\t\t\t\t\t\t\t&& lightingState.R2 <= 0f && lightingState.G2 <= 0f && lightingState.B2 <= 0f)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tcontinue;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tbool flag3;\n\t\t\t\t\t\tbool flag2 = (flag3 = false);\n"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Prepare the Vita HUD cache alongside other content render targets",
+    "Before": "\t\tContentThatNeedsRenderTargets.Add(ItemMapIconRenderer);",
+    "After": "\t\tContentThatNeedsRenderTargets.Add(ItemMapIconRenderer);\n\t\tContentThatNeedsRenderTargets.Add(VitaHudCache.Instance);"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Entity Markers sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Entity Markers\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_1_2_DrawEntityMarkersInWorld();\n\t\t\t\t\treturn true;\n\t\t\t\t})",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Entity Markers\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_1_2_DrawEntityMarkersInWorld();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => !LocalPlayer.dead && LocalPlayer.HeldItem.summon\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Smart Cursor Targets sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Smart Cursor Targets\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_2_SmartCursorTargets();\n\t\t\t\t\treturn true;\n\t\t\t\t})",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Smart Cursor Targets\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_2_SmartCursorTargets();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => SmartCursorShowing && !LocalPlayer.dead\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Ruler sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Ruler\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_4_Ruler();\n\t\t\t\t\treturn true;\n\t\t\t\t})",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Ruler\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_4_Ruler();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => LocalPlayer.spectating < 0 && LocalPlayer.rulerLine && LocalPlayer.builderAccStatus[0] == 0\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Gamepad Lock On sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Gamepad Lock On\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_5_GamepadLockOn();\n\t\t\t\t\treturn true;\n\t\t\t\t})",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Gamepad Lock On\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_5_GamepadLockOn();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => LockOnHelper.VitaHasIndicators\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Entity Health Bars sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Entity Health Bars\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_14_EntityHealthBars();\n\t\t\t\t\treturn true;\n\t\t\t\t})",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Entity Health Bars\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_14_EntityHealthBars();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => HealthBarDrawSettings != 0\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Hair Window sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Hair Window\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_21_HairWindow();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Hair Window\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_21_HairWindow();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => hairWindow\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Dresser Window sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Dresser Window\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_22_DresserWindow();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Dresser Window\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_22_DresserWindow();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => clothesWindow\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty NPC / Sign Dialog sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: NPC / Sign Dialog\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_23_NPCSignsDialog();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: NPC / Sign Dialog\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_23_NPCSignsDialog();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => (npcChatText != \"\" || LocalPlayer.sign != -1) && !editChest\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Inventory sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Inventory\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_27_Inventory();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Inventory\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_27_Inventory();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => playerInventory\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Settings Button sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Settings Button\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_29_SettingsButton();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Settings Button\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_29_SettingsButton();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => playerInventory || ingameOptionsWindow || LocalPlayer.dead\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Hotbar sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Hotbar\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_30_Hotbar();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Hotbar\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_30_Hotbar();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => !playerInventory && !LocalPlayer.ghost && LocalPlayer.spectating < 0\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip the empty Death Text sprite batch",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Death Text\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_35_YouDied();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Death Text\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_35_YouDied();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => LocalPlayer.dead\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip sprite setup for inactive Ingame Options",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Ingame Options\", DrawInterface_11_IngameOptionsMenu, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Ingame Options\", DrawInterface_11_IngameOptionsMenu, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => ingameOptionsWindow\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Skip sprite setup for inactive Fancy UI",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Fancy UI\", DrawInterface_12_IngameFancyUI, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Fancy UI\", DrawInterface_12_IngameFancyUI, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tVitaBatchCondition = () => InGameUI.CurrentState != null || inFancyUI\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Keep the fancy UI state update but avoid switching sprite batches when it is hidden",
+    "Before": "\tprivate static bool DrawInterface_12_IngameFancyUI()\n\t{",
+    "After": "\tprivate static bool DrawInterface_12_IngameFancyUI()\n\t{\n\t\tif (InGameUI.CurrentState == null && !inFancyUI)\n\t\t{\n\t\t\tInGameUI.Draw(spriteBatch, _drawInterfaceGameTime);\n\t\t\treturn true;\n\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "The Vita HUD map layer only updates layout while the fullscreen map is closed",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Map / Minimap\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_16_MapOrMinimap();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Map / Minimap\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_16_MapOrMinimap();\n\t\t\t\t\treturn true;\n\t\t\t\t}, InterfaceScaleType.UI)\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Give emote bubbles a sprite batch only when there is a bubble to draw",
+    "Before": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Emote Bubbles\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_1_1_DrawEmoteBubblesInWorld();\n\t\t\t\t\treturn true;\n\t\t\t\t})",
+    "After": "\t\t\t\tnew LegacyGameInterfaceLayer(\"Vanilla: Emote Bubbles\", delegate\n\t\t\t\t{\n\t\t\t\t\tDrawInterface_1_1_DrawEmoteBubblesInWorld();\n\t\t\t\t\treturn true;\n\t\t\t\t})\n\t\t\t\t{\n\t\t\t\t\tNeedsSpriteBatch = false\n\t\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Open and close an emote sprite batch only when there is a bubble to draw",
+    "Before": "\tprivate static void DrawInterface_1_1_DrawEmoteBubblesInWorld()\n\t{\n\t\tspriteBatch.End();\n\t\tspriteBatch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null, null, GameViewMatrix.ZoomMatrix);\n\t\tEmoteBubble.DrawAll(spriteBatch);\n\t\tif (instance.currentNPCShowingChatBubble != -1)\n\t\t{\n\t\t\tDrawNPCChatBubble(instance.currentNPCShowingChatBubble);\n\t\t}\n\t\tinstance.currentNPCShowingChatBubble = -1;\n\t}\n\n\tprivate static void DrawInterface_1_2_DrawEntityMarkersInWorld()",
+    "After": "\tprivate static void DrawInterface_1_1_DrawEmoteBubblesInWorld()\n\t{\n\t\tif (!EmoteBubble.HasVitaBubbles && instance.currentNPCShowingChatBubble == -1)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tspriteBatch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null, null, GameViewMatrix.ZoomMatrix);\n\t\ttry\n\t\t{\n\t\t\tEmoteBubble.DrawAll(spriteBatch);\n\t\t\tif (instance.currentNPCShowingChatBubble != -1)\n\t\t\t{\n\t\t\t\tDrawNPCChatBubble(instance.currentNPCShowingChatBubble);\n\t\t\t}\n\t\t\tinstance.currentNPCShowingChatBubble = -1;\n\t\t}\n\t\tfinally\n\t\t{\n\t\t\tspriteBatch.End();\n\t\t}\n\t}\n\n\tprivate static void DrawInterface_1_2_DrawEntityMarkersInWorld()",
+    "PreviousAfter": "\tprivate static void DrawInterface_1_1_DrawEmoteBubblesInWorld()\n\t{\n\t\tif (!EmoteBubble.HasVitaBubbles && instance.currentNPCShowingChatBubble == -1)\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tspriteBatch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null, null, GameViewMatrix.ZoomMatrix);\n\t\tEmoteBubble.DrawAll(spriteBatch);\n\t\tif (instance.currentNPCShowingChatBubble != -1)\n\t\t{\n\t\t\tDrawNPCChatBubble(instance.currentNPCShowingChatBubble);\n\t\t}\n\t\tinstance.currentNPCShowingChatBubble = -1;\n\t\tspriteBatch.End();\n\t}\n\n\tprivate static void DrawInterface_1_2_DrawEntityMarkersInWorld()"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.UI/EmoteBubble.cs",
+    "Reason": "Detect when the emote layer has no sprites",
+    "Before": "\tpublic static void DrawAll(SpriteBatch sb)",
+    "After": "\tinternal static bool HasVitaBubbles\n\t{\n\t\tget\n\t\t{\n\t\t\tlock (byID)\n\t\t\t{\n\t\t\t\treturn byID.Count != 0;\n\t\t\t}\n\t\t}\n\t}\n\n\tpublic static void DrawAll(SpriteBatch sb)"
+  },
+  {
+    "File": "Terraria/Terraria.GameInput/LockOnHelper.cs",
+    "Reason": "Do not scan all NPCs or load cursor graphics while no lock-on marker can be drawn",
+    "Before": "\tpublic static void Draw(SpriteBatch spriteBatch)\n\t{\n\t\tif (Main.gameMenu)",
+    "After": "\tprivate static bool _vitaLockOnFading;\n\tinternal static bool VitaHasIndicators => _vitaLockOnFading || (_pickedTarget != -1 && _targets.Count > 0)\n\t\t|| (UseMode == LockOnMode.ThreeDS && _threeDSTarget >= 0)\n\t\t|| (UseMode == LockOnMode.TargetClosest && _targetClosestTarget >= 0);\n\n\tpublic static void Draw(SpriteBatch spriteBatch)\n\t{\n\t\tif (Main.gameMenu || !VitaHasIndicators)"
+  },
+  {
+    "File": "Terraria/Terraria.GameInput/LockOnHelper.cs",
+    "Reason": "Track the lock-on fade so the last indicator still finishes animating",
+    "Before": "\t\tfor (int i = 0; i < _drawProgress.GetLength(0); i++)",
+    "After": "\t\t_vitaLockOnFading = false;\n\t\tfor (int i = 0; i < _drawProgress.GetLength(0); i++)"
+  },
+  {
+    "File": "Terraria/Terraria.GameInput/LockOnHelper.cs",
+    "Reason": "Keep drawing fading lock-on markers even after losing the target",
+    "Before": "\t\t\tfloat num11 = _drawProgress[i, 1];",
+    "After": "\t\t\tfloat num11 = _drawProgress[i, 1];\n\t\t\t_vitaLockOnFading |= num9 > 0f || num11 > 0f;"
+  },
+  {
+    "File": "Terraria/Terraria.UI/ItemSlot.cs",
+    "Reason": "Draw hotbar backgrounds from one static atlas in the original sprite order",
+    "Before": "\t\t\tspriteBatch.Draw(value, position, null, color2, 0f, default(Vector2), inventoryScale, SpriteEffects.None, 0f);\n\t\t\tif (context == 32 || context == 0 || context == 2 || context == 1)",
+    "After": "\t\t\tif (context != 13 || !VitaHudCache.Instance.TryDrawHotbarFrame(spriteBatch, value, position, color2, inventoryScale))\n\t\t\t{\n\t\t\t\tspriteBatch.Draw(value, position, null, color2, 0f, default(Vector2), inventoryScale, SpriteEffects.None, 0f);\n\t\t\t}\n\t\t\tif (context == 32 || context == 0 || context == 2 || context == 1)"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Reuse the hotbar text measurement and background dimensions",
+    "Before": "\t\tVector2 vector = FontAssets.MouseText.Value.MeasureString(text) / 2f;\n\t\tspriteBatch.DrawString(FontAssets.MouseText.Value, text, new Vector2(236f - vector.X, 0f), new Microsoft.Xna.Framework.Color(mouseTextColor, mouseTextColor, mouseTextColor, mouseTextColor), 0f, default(Vector2), 1f, SpriteEffects.None, 0f);\n\t\tint num = 20;\n\t\tfor (int i = 0; i < 10; i++)\n\t\t{\n\t\t\tif (i == LocalPlayer.selectedItem && !LocalPlayer.selectedItemState.HasActiveOverride)\n\t\t\t{\n\t\t\t\tif (hotbarScale[i] < 1f)\n\t\t\t\t{\n\t\t\t\t\thotbarScale[i] += 0.05f;\n\t\t\t\t}\n\t\t\t}\n\t\t\telse if ((double)hotbarScale[i] > 0.75)\n\t\t\t{\n\t\t\t\thotbarScale[i] -= 0.05f;\n\t\t\t}\n\t\t\tfloat num2 = hotbarScale[i];\n\t\t\tint num3 = (int)(20f + 22f * (1f - num2));\n\t\t\tint a = (int)(75f + 150f * num2);\n\t\t\tMicrosoft.Xna.Framework.Color lightColor = new Microsoft.Xna.Framework.Color(255, 255, 255, a);\n\t\t\tif (!player[myPlayer].hbLocked && !PlayerInput.IgnoreMouseInterface && !LocalPlayer.controlTorch && mouseX >= num && (float)mouseX <= (float)num + (float)TextureAssets.InventoryBack.Width() * hotbarScale[i] && mouseY >= num3 && (float)mouseY <= (float)num3 + (float)TextureAssets.InventoryBack.Height() * hotbarScale[i] && !player[myPlayer].channel)\n\t\t\t{\n\t\t\t\tplayer[myPlayer].mouseInterface = true;\n\t\t\t\tplayer[myPlayer].cursorItemIconEnabled = false;\n\t\t\t\tif (mouseLeft && !player[myPlayer].hbLocked && !blockMouse)\n\t\t\t\t{\n\t\t\t\t\tplayer[myPlayer].changeItem = i;\n\t\t\t\t}\n\t\t\t\thoverItemName = player[myPlayer].inventory[i].AffixName();\n\t\t\t\tif (player[myPlayer].inventory[i].stack > 1)\n\t\t\t\t{\n\t\t\t\t\thoverItemName = hoverItemName + \" (\" + player[myPlayer].inventory[i].stack + \")\";\n\t\t\t\t}\n\t\t\t\trare = player[myPlayer].inventory[i].rare;\n\t\t\t\tif (player[myPlayer].inventory[i].expert)\n\t\t\t\t{\n\t\t\t\t\trare = -12;\n\t\t\t\t}\n\t\t\t}\n\t\t\tfloat num4 = inventoryScale;\n\t\t\tinventoryScale = num2;\n\t\t\tItemSlot.Draw(spriteBatch, player[myPlayer].inventory, 13, i, new Vector2(num, num3), lightColor);\n\t\t\tinventoryScale = num4;\n\t\t\tnum += (int)((float)TextureAssets.InventoryBack.Width() * hotbarScale[i]) + 4;\n\t\t}\n",
+    "After": "\t\tvar font = FontAssets.MouseText.Value;\n\t\tif (_vitaHotbarFont != font || _vitaHotbarTitle != text)\n\t\t{\n\t\t\t_vitaHotbarFont = font;\n\t\t\t_vitaHotbarTitle = text;\n\t\t\t_vitaHotbarTitleHalfWidth = font.MeasureString(text).X * 0.5f;\n\t\t}\n\t\tTexture2D slotBackground = TextureAssets.InventoryBack.Value;\n\t\tint slotWidth = slotBackground.Width;\n\t\tint slotHeight = slotBackground.Height;\n\t\tspriteBatch.DrawString(font, text, new Vector2(236f - _vitaHotbarTitleHalfWidth, 0f), new Microsoft.Xna.Framework.Color(mouseTextColor, mouseTextColor, mouseTextColor, mouseTextColor), 0f, default(Vector2), 1f, SpriteEffects.None, 0f);\n\t\tint num = 20;\n\t\tfor (int i = 0; i < 10; i++)\n\t\t{\n\t\t\tif (i == LocalPlayer.selectedItem && !LocalPlayer.selectedItemState.HasActiveOverride)\n\t\t\t{\n\t\t\t\tif (hotbarScale[i] < 1f)\n\t\t\t\t{\n\t\t\t\t\thotbarScale[i] += 0.05f;\n\t\t\t\t}\n\t\t\t}\n\t\t\telse if ((double)hotbarScale[i] > 0.75)\n\t\t\t{\n\t\t\t\thotbarScale[i] -= 0.05f;\n\t\t\t}\n\t\t\tfloat num2 = hotbarScale[i];\n\t\t\tint num3 = (int)(20f + 22f * (1f - num2));\n\t\t\tint a = (int)(75f + 150f * num2);\n\t\t\tMicrosoft.Xna.Framework.Color lightColor = new Microsoft.Xna.Framework.Color(255, 255, 255, a);\n\t\t\tif (!player[myPlayer].hbLocked && !PlayerInput.IgnoreMouseInterface && !LocalPlayer.controlTorch && mouseX >= num && (float)mouseX <= (float)num + (float)slotWidth * hotbarScale[i] && mouseY >= num3 && (float)mouseY <= (float)num3 + (float)slotHeight * hotbarScale[i] && !player[myPlayer].channel)\n\t\t\t{\n\t\t\t\tplayer[myPlayer].mouseInterface = true;\n\t\t\t\tplayer[myPlayer].cursorItemIconEnabled = false;\n\t\t\t\tif (mouseLeft && !player[myPlayer].hbLocked && !blockMouse)\n\t\t\t\t{\n\t\t\t\t\tplayer[myPlayer].changeItem = i;\n\t\t\t\t}\n\t\t\t\thoverItemName = player[myPlayer].inventory[i].AffixName();\n\t\t\t\tif (player[myPlayer].inventory[i].stack > 1)\n\t\t\t\t{\n\t\t\t\t\thoverItemName = hoverItemName + \" (\" + player[myPlayer].inventory[i].stack + \")\";\n\t\t\t\t}\n\t\t\t\trare = player[myPlayer].inventory[i].rare;\n\t\t\t\tif (player[myPlayer].inventory[i].expert)\n\t\t\t\t{\n\t\t\t\t\trare = -12;\n\t\t\t\t}\n\t\t\t}\n\t\t\tfloat num4 = inventoryScale;\n\t\t\tinventoryScale = num2;\n\t\t\tItemSlot.Draw(spriteBatch, player[myPlayer].inventory, 13, i, new Vector2(num, num3), lightColor);\n\t\t\tinventoryScale = num4;\n\t\t\tnum += (int)((float)slotWidth * hotbarScale[i]) + 4;\n\t\t}\n"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Keep the current hotbar title width with its font and displayed string",
+    "Before": "\tprotected void GUIHotbarDrawInner()",
+    "After": "\tprivate ReLogic.Graphics.DynamicSpriteFont _vitaHotbarFont;\n\tprivate string _vitaHotbarTitle;\n\tprivate float _vitaHotbarTitleHalfWidth;\n\n\tprotected void GUIHotbarDrawInner()"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.UI.ResourceSets/FancyClassicPlayerResourcesDisplaySet.cs",
+    "Reason": "Cache the static resource panel and keep its hover bounds",
+    "Before": "resourceDrawSettings.GetTextureMethod = HeartPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _heartCountRow2;",
+    "After": "resourceDrawSettings.GetTextureMethod = HeartPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tif (!VitaHudCache.Instance.TryDrawPanel(0, resourceDrawSettings, _lastHeartPanelIndex, spriteBatch, ref isHovered))\n\t\t{\n\t\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\t}\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _heartCountRow2;"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.UI.ResourceSets/FancyClassicPlayerResourcesDisplaySet.cs",
+    "Reason": "Cache the static resource panel and keep its hover bounds",
+    "Before": "resourceDrawSettings.GetTextureMethod = HeartPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _heartCountRow1;",
+    "After": "resourceDrawSettings.GetTextureMethod = HeartPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tif (!VitaHudCache.Instance.TryDrawPanel(1, resourceDrawSettings, _lastHeartPanelIndex, spriteBatch, ref isHovered))\n\t\t{\n\t\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\t}\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _heartCountRow1;"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.UI.ResourceSets/FancyClassicPlayerResourcesDisplaySet.cs",
+    "Reason": "Cache the static resource panel and keep its hover bounds",
+    "Before": "resourceDrawSettings.GetTextureMethod = StarPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitY;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _starCount;",
+    "After": "resourceDrawSettings.GetTextureMethod = StarPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitY;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tif (!VitaHudCache.Instance.TryDrawPanel(2, resourceDrawSettings, 0, spriteBatch, ref isHovered))\n\t\t{\n\t\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\t}\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _starCount;"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.UI.ResourceSets/HorizontalBarsPlayerResourcesDisplaySet.cs",
+    "Reason": "Cache the static resource panel and keep its hover bounds",
+    "Before": "resourceDrawSettings.GetTextureMethod = LifePanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _hpSegmentsCount;",
+    "After": "resourceDrawSettings.GetTextureMethod = LifePanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tif (!VitaHudCache.Instance.TryDrawPanel(0, resourceDrawSettings, 0, spriteBatch, ref isHovered))\n\t\t{\n\t\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\t}\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _hpSegmentsCount;"
+  },
+  {
+    "File": "Terraria/Terraria.GameContent.UI.ResourceSets/HorizontalBarsPlayerResourcesDisplaySet.cs",
+    "Reason": "Cache the static resource panel and keep its hover bounds",
+    "Before": "resourceDrawSettings.GetTextureMethod = ManaPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _mpSegmentsCount;",
+    "After": "resourceDrawSettings.GetTextureMethod = ManaPanelDrawer;\n\t\tresourceDrawSettings.OffsetPerDraw = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetPerDrawByTexturePercentile = Vector2.UnitX;\n\t\tresourceDrawSettings.OffsetSpriteAnchor = Vector2.Zero;\n\t\tresourceDrawSettings.OffsetSpriteAnchorByTexturePercentile = Vector2.Zero;\n\t\tif (!VitaHudCache.Instance.TryDrawPanel(2, resourceDrawSettings, 0, spriteBatch, ref isHovered))\n\t\t{\n\t\t\tresourceDrawSettings.Draw(spriteBatch, ref isHovered);\n\t\t}\n\t\tresourceDrawSettings = default(ResourceDrawSettings);\n\t\tresourceDrawSettings.ElementCount = _mpSegmentsCount;"
   }
 ]
