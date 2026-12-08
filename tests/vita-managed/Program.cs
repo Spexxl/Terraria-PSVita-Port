@@ -218,6 +218,12 @@ internal static class Program
         scanGrid[128, 2].liquid = 30;
         var rowGrid = new Terraria.VitaTileGrid(260, 8);
         rowGrid.Reset(260, 8, populate: true);
+        var tileRow = new Terraria.Tile[132];
+        rowGrid.CopyRow(126, 2, tileRow, 131);
+        bool rowMatches = tileRow[131] == null;
+        for (int i = 0; i < 131; i++)
+            rowMatches &= tileRow[i] == rowGrid[126 + i, 2];
+        Check(rowMatches, "Packed row copies live handles across chunk boundaries into the requested range");
         rowGrid[128, 2].liquid = 30;
         rowGrid[255, 2].liquid = 70;
         Check(rowGrid.FindNextLiquidInRow(2, 4, 259) == 128 &&
@@ -229,6 +235,15 @@ internal static class Program
         Check(rowGrid.FindNextLiquidInRow(2, 129, 250) == 130 &&
             rowGrid.FindNextLiquidInRow(2, 131, 250) == 250,
             "Liquid row scans observe mutations and honor explicit references and the end bound");
+        rowGrid[131, 2] = null;
+        rowGrid.CopyRow(129, 2, tileRow, 4);
+        Check(tileRow[0] == rowGrid[129, 2] && tileRow[1] == scanGrid[128, 2] &&
+            tileRow[2] == null && tileRow[3] == rowGrid[132, 2],
+            "Row copies keep explicit aliases and empty slots");
+        rowGrid.Reset(130, 8, populate: true);
+        rowGrid.CopyRow(129, 2, tileRow, 2);
+        Check(tileRow[0] == rowGrid[129, 2] && tileRow[1] == null,
+            "Row copies retain empty slots outside the loaded world");
         scanGrid[128, 3].type = 2;
         scanGrid[128, 3].active(true);
         scanGrid[128, 3].inActive(true);

@@ -49,6 +49,32 @@ public sealed class VitaTileGrid
         _height = height;
     }
 
+    public void CopyRow(int x, int y, Tile[] destination, int count)
+    {
+        if ((uint)count > (uint)destination.Length)
+            throw new ArgumentOutOfRangeException(nameof(count));
+
+        int height = _loadedHeight;
+        if ((uint)y >= (uint)height || x < 0 || count > _loadedWidth - x || _hasReplacements)
+        {
+            for (int i = 0; i < count; i++)
+                destination[i] = this[x + i, y];
+            return;
+        }
+
+        for (int written = 0; written < count;)
+        {
+            Cell[] chunk = _chunks[x >> ChunkShift];
+            int column = x & (ColumnsPerChunk - 1);
+            int length = Math.Min(count - written, ColumnsPerChunk - column);
+            int index = column * height + y;
+            int end = written + length;
+            for (; written < end; written++, index += height)
+                destination[written] = new Tile(chunk, index);
+            x += length;
+        }
+    }
+
     public int FindNextLiquidInRow(int y, int x, int endX)
     {
         if ((uint)y >= (uint)_loadedHeight || x < 0 || endX > _loadedWidth || _hasReplacements)

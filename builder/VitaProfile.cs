@@ -37,6 +37,9 @@ internal static class VitaProfile
                 int after = Count(text, edit.After);
                 if (after == 0 && Count(text, edit.Before) == edit.Count)
                     text = text.Replace(edit.Before, edit.After, StringComparison.Ordinal);
+                else if (after == 0 && edit.PreviousAfter != null &&
+                    Count(text, edit.Before) == 0 && Count(text, edit.PreviousAfter) == edit.Count)
+                    text = text.Replace(edit.PreviousAfter, edit.After, StringComparison.Ordinal);
                 else if (after != edit.Count || Count(text.Replace(edit.After, "\0", StringComparison.Ordinal), edit.Before) != 0)
                     throw new InvalidOperationException("Vita patch mismatch: " + edit.File +
                         " (" + edit.Reason + "); decompile a fresh tree using the pinned game version");
@@ -179,6 +182,7 @@ internal static class VitaProfile
         public string Reason { get; set; }
         public string Before { get; set; }
         public string After { get; set; }
+        public string PreviousAfter { get; set; }
         public int Count { get; set; } = 1;
     }
 }
