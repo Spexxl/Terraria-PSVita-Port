@@ -31,7 +31,7 @@ public static class VitaLaunch
     private static long _endDrawTotal, _endDrawMax;
     private static long _cycleTotal, _cycleMax;
     private static long _gapTotal;
-    private static int _updates, _draws, _endDraws, _cycles, _slowCycles;
+    private static int _updates, _draws, _endDraws, _cycles, _slowCycles, _stallCycles;
     private static int _gc0, _gc1, _gc2;
     private static int _gc0Total, _gc1Total, _gc2Total;
 
@@ -153,7 +153,7 @@ public static class VitaLaunch
         _drawTotal = _drawMax = 0;
         _endDrawTotal = _endDrawMax = 0;
         _cycleTotal = _cycleMax = _gapTotal = 0;
-        _updates = _draws = _endDraws = _cycles = _slowCycles = 0;
+        _updates = _draws = _endDraws = _cycles = _slowCycles = _stallCycles = 0;
         _gc0Total = _gc1Total = _gc2Total = 0;
         ResetTimeLoggerSamples();
     }
@@ -236,10 +236,16 @@ public static class VitaLaunch
             _cycleStart = now;
             _cycleUpdateTicks = 0;
             _cycleDrawTicks = 0;
-            if (_cycles < 300 && _cycleTotal < 5 * Stopwatch.Frequency)
+            // Aggregate a fixed 60-frame window for steady-state means, but dump a
+            // single frame as soon as it stalls for over 2 s so the stall keeps its
+            // own breakdown instead of being averaged away.
+            bool stall = cycle > 2 * Stopwatch.Frequency;
+            if (stall)
+                _stallCycles++;
+            if (!stall && _cycles < 60)
                 return;
             double ms = 1000.0 / Stopwatch.Frequency;
-            Console.WriteLine($"Vita: profile frames={_cycles} updates={_updates} draws={_draws} enddraws={_endDraws} cycle_mean={_cycleTotal * ms / _cycles:F2}ms cycle_max={_cycleMax * ms:F2}ms update_sum={_updateTotal * ms:F1}ms update_max={_updateMax * ms:F2}ms draw_mean={_drawTotal * ms / Math.Max(1, _draws):F2}ms draw_max={_drawMax * ms:F2}ms enddraw_mean={_endDrawTotal * ms / Math.Max(1, _endDraws):F2}ms enddraw_max={_endDrawMax * ms:F2}ms gap_sum={_gapTotal * ms:F1}ms over50={_slowCycles} gc0={_gc0Total} gc1={_gc1Total} gc2={_gc2Total} managed={GC.GetTotalMemory(false) / 1024}KiB");
+            Console.WriteLine($"Vita: profile frames={_cycles} updates={_updates} draws={_draws} enddraws={_endDraws} cycle_mean={_cycleTotal * ms / _cycles:F2}ms cycle_max={_cycleMax * ms:F2}ms update_sum={_updateTotal * ms:F1}ms update_max={_updateMax * ms:F2}ms draw_mean={_drawTotal * ms / Math.Max(1, _draws):F2}ms draw_max={_drawMax * ms:F2}ms enddraw_mean={_endDrawTotal * ms / Math.Max(1, _endDraws):F2}ms enddraw_max={_endDrawMax * ms:F2}ms gap_sum={_gapTotal * ms:F1}ms over50={_slowCycles} over2s={_stallCycles} gc0={_gc0Total} gc1={_gc1Total} gc2={_gc2Total} managed={GC.GetTotalMemory(false) / 1024}KiB");
             DumpTimeLoggerSamples(_cycles);
             ResetProfileBlock();
         }
