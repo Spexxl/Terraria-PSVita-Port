@@ -42,6 +42,7 @@ PROFILE_RE = re.compile(
     r"draw_mean=(?P<draw_mean>[0-9.]+)ms draw_max=(?P<draw_max>[0-9.]+)ms "
     r"enddraw_mean=(?P<enddraw_mean>[0-9.]+)ms enddraw_max=(?P<enddraw_max>[0-9.]+)ms "
     r"gap_sum=(?P<gap_sum>[0-9.]+)ms over50=(?P<over>\d+) "
+    r"(?:over2s=(?P<over2s>\d+) )?"
     r"gc0=(?P<gc0>\d+) gc1=(?P<gc1>\d+) gc2=(?P<gc2>\d+) managed=(?P<managed>\d+)KiB"
 )
 PHASE_RE = re.compile(
@@ -98,6 +99,7 @@ class ProfileBatch:
     enddraw_max_ms: float
     gap_sum_ms: float
     over50: int
+    over2s: int
     gc0: int
     gc1: int
     gc2: int
@@ -295,6 +297,7 @@ def parse_line(run: ProfileRun, line: str) -> None:
                 enddraw_max_ms=float(match["enddraw_max"]),
                 gap_sum_ms=float(match["gap_sum"]),
                 over50=int(match["over"]),
+                over2s=int(match["over2s"] or 0),
                 gc0=int(match["gc0"]),
                 gc1=int(match["gc1"]),
                 gc2=int(match["gc2"]),
@@ -498,8 +501,8 @@ def render_markdown(runs: Sequence[ProfileRun], top: int = 5, title: str | None 
     if profile_runs:
         out.append("### Batch phase breakdown (`Vita: profile` + `SWAP`)")
         out.append("")
-        out.append("| Run | Frames | Update mean (ms) | Draw mean (ms) | EndDraw mean (ms) | Swap mean (ms) | Gap mean (ms) | GC (0/1/2) | Blit calls (ms) |")
-        out.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
+        out.append("| Run | Frames | Update mean (ms) | Draw mean (ms) | EndDraw mean (ms) | Swap mean (ms) | Gap mean (ms) | >2 s stalls | GC (0/1/2) | Blit calls (ms) |")
+        out.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
         for run in profile_runs:
             batches = run.profile_batches
             frames = sum(b.frames for b in batches)
@@ -520,7 +523,7 @@ def render_markdown(runs: Sequence[ProfileRun], top: int = 5, title: str | None 
             )
             out.append(
                 f"| {run.name} | {frames:,} | {upd_mean:.1f} | {draw_mean:.1f} | {enddraw_mean:.1f} | "
-                f"{cell(swap_mean)} | {gap_mean:.1f} | {gc_str} | {blit_str} |"
+                f"{cell(swap_mean)} | {gap_mean:.1f} | {sum(b.over2s for b in batches):,} | {gc_str} | {blit_str} |"
             )
         out.append("")
 
