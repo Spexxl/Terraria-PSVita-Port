@@ -243,6 +243,21 @@ internal static class Program
         Check(chunkGrid[127, 2].type == 11 && chunkGrid[128, 2].type == 22 &&
             chunkGrid[255, 3].wall == 33 && chunkGrid[256, 3].wall == 44,
             "Chunk shift boundaries map adjacent columns independently");
+        var collectNonSolid = (Func<int, int, int, int[], bool[], bool?[], int>)Delegate.CreateDelegate(
+            typeof(Func<int, int, int, int[], bool[], bool?[], int>), chunkGrid,
+            typeof(Terraria.VitaTileGrid).GetMethod("CollectNonSolidColumns", BindingFlags.Instance | BindingFlags.NonPublic));
+        var drawColumns = new int[5];
+        var solidTypes = new bool[32];
+        var overrides = new bool?[solidTypes.Length];
+        solidTypes[11] = true;
+        overrides[11] = false;
+        overrides[22] = true;
+        chunkGrid[127, 2].active(true);
+        chunkGrid[128, 2].active(true);
+        chunkGrid[129, 2].active(true);
+        Check(collectNonSolid(126, 131, 2, drawColumns, solidTypes, overrides) == 2 &&
+            drawColumns[0] == 127 && drawColumns[1] == 129,
+            "The non-solid scan honors layer overrides, ignores empty tiles, and preserves left-to-right order across chunks");
         chunkGrid[127, 0].wall = 91;
         chunkGrid[127, 0].liquid = 155;
         chunkGrid[127, 0].wire(true);
@@ -254,6 +269,8 @@ internal static class Program
         Check(chunkGrid[127, 0].wall == 91 && chunkGrid[127, 2].wall == 91,
             "Packed tile runs copy values into independent cells");
         chunkGrid[128, 1] = chunkGrid[256, 3];
+        Check(collectNonSolid(126, 131, 1, drawColumns, solidTypes, overrides) == -1,
+            "The non-solid scan falls back to live handles when tile references have been replaced");
         chunkGrid[128, 0].type = 108;
         chunkGrid.RepeatTileBelow(128, 0, 2);
         Check(chunkGrid[256, 3].type == 108 && chunkGrid[128, 2].type == 108,

@@ -75,6 +75,32 @@ public sealed class VitaTileGrid
         }
     }
 
+    internal int CollectNonSolidColumns(int x, int endX, int y, int[] columns,
+        bool[] solidTypes, bool?[] layerOverrides)
+    {
+        // Use the regular tile loop for missing cells or replaced handles.
+        int height = _loadedHeight;
+        if ((uint)y >= (uint)height || x < 0 || endX > _loadedWidth || _hasReplacements)
+            return -1;
+
+        int count = 0;
+        while (x < endX)
+        {
+            int chunkIndex = x >> ChunkShift;
+            Cell[] chunk = _chunks[chunkIndex];
+            int limit = Math.Min(endX, (chunkIndex + 1) * ColumnsPerChunk);
+            int index = (x & (ColumnsPerChunk - 1)) * height + y;
+            for (; x < limit; x++, index += height)
+            {
+                ref Cell cell = ref chunk[index];
+                if ((cell.Header & Active) != 0 && !(layerOverrides[cell.Type] ?? solidTypes[cell.Type]))
+                    columns[count++] = x;
+            }
+        }
+
+        return count;
+    }
+
     public int FindNextLiquidInRow(int y, int x, int endX)
     {
         if ((uint)y >= (uint)_loadedHeight || x < 0 || endX > _loadedWidth || _hasReplacements)
