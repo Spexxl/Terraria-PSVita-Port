@@ -1149,15 +1149,77 @@
   },
   {
     "File": "Terraria/Terraria/Main.cs",
-    "Reason": "Skip expensive map section rendering while the minimap is disabled",
+    "Reason": "Wait for map clears and refreshes before preparing Vita map sections",
     "Before": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (!gameMenu && !WorldGen.generatingWorld)",
-    "After": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (mapEnabled && !gameMenu && !WorldGen.generatingWorld)"
+    "After": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (mapEnabled && !clearMap && !refreshMap && !gameMenu && !WorldGen.generatingWorld)",
+    "PreviousAfter": "\t\tMapUpdateQueue.Update();\n\t\tif (!loadMap)\n\t\t{\n\t\t\tif (mapEnabled && !gameMenu && !WorldGen.generatingWorld)"
   },
   {
     "File": "Terraria/Terraria/Main.cs",
-    "Reason": "Stop queuing map sections if a GPU allocation disables the minimap",
-    "Before": "while (fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))",
-    "After": "while (mapEnabled && fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))"
+    "Reason": "Resume the current Vita map section within the draw budget",
+    "Before": "\t\t\t\tint num3 = 0;\n\t\t\t\tint x;\n\t\t\t\tint y;\n\t\t\t\twhile (fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))\n\t\t\t\t{\n\t\t\t\t\tif (DebugOptions.unlockMap != 0 && sectionManager.SectionLoaded(x, y))\n\t\t\t\t\t{\n\t\t\t\t\t\tMap.UnlockMapSection(x, y);\n\t\t\t\t\t}\n\t\t\t\t\tMapRenderer.DrawToMap_Section(x, y);\n\t\t\t\t\tnum3++;\n\t\t\t\t}\n\t\t\t\tif (num3 == 0 && !refreshMap)\n\t\t\t\t{\n\t\t\t\t\tDebugOptions.unlockMap = 0;\n\t\t\t\t}\n",
+    "After": "\t\t\t\tMapRenderer.UpdateVitaMapSections(sectionManager, player[myPlayer].position, fromTimestamp4);\n",
+    "PreviousAfter": "\t\t\t\tint num3 = 0;\n\t\t\t\tint x;\n\t\t\t\tint y;\n\t\t\t\twhile (mapEnabled && fromTimestamp4.Elapsed.TotalMilliseconds < 5.0 && sectionManager.GetNextMapDraw(player[myPlayer].position, out x, out y))\n\t\t\t\t{\n\t\t\t\t\tif (DebugOptions.unlockMap != 0 && sectionManager.SectionLoaded(x, y))\n\t\t\t\t\t{\n\t\t\t\t\t\tMap.UnlockMapSection(x, y);\n\t\t\t\t\t}\n\t\t\t\t\tMapRenderer.DrawToMap_Section(x, y);\n\t\t\t\t\tnum3++;\n\t\t\t\t}\n\t\t\t\tif (num3 == 0 && !refreshMap)\n\t\t\t\t{\n\t\t\t\t\tDebugOptions.unlockMap = 0;\n\t\t\t\t}\n"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Keep Vita section preparation and publication in the overlay",
+    "Before": "using System.Collections.Generic;\nusing System.Diagnostics;\nusing Microsoft.Xna.Framework;",
+    "After": "using System.Collections.Generic;\nusing Microsoft.Xna.Framework;"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Extend the map renderer with incremental Vita section updates",
+    "Before": "public class MapRenderer",
+    "After": "public partial class MapRenderer"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Use the Vita section staging texture and color buffer",
+    "Before": "\tprivate static readonly int numTargetsY;\n\n\tprivate static readonly Color[] _mapColorCacheArray;\n\n\tprivate static RenderTarget2D mapSectionTexture;\n\n\tprivate static readonly RenderTarget2D[,] mapTarget;",
+    "After": "\tprivate static readonly int numTargetsY;\n\n\tprivate static readonly RenderTarget2D[,] mapTarget;"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Allocate the map section staging buffer in the Vita overlay",
+    "Before": "\t\tnumTargetsY = 2;\n\t\t_mapColorCacheArray = new Color[30000];\n\t\tmapTarget = new RenderTarget2D[numTargetsX, numTargetsY];",
+    "After": "\t\tnumTargetsY = 2;\n\t\tmapTarget = new RenderTarget2D[numTargetsX, numTargetsY];"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Replace synchronous map section rendering with incremental Vita preparation",
+    "Before": "\t\t\t}\n\t\t}\n\t}\n\n\tpublic static void DrawToMap_Section(int secX, int secY)\n\t{\n\t\tif (mapSectionTexture == null)\n\t\t{\n\t\t\tmapSectionTexture = new RenderTarget2D(GraphicsDevice, 200, 150);\n\t\t}\n\t\tStopwatch stopwatch = Stopwatch.StartNew();\n\t\tColor[] mapColorCacheArray = _mapColorCacheArray;\n\t\tint num = secX * 200;\n\t\tint num2 = num + 200;\n\t\tint num3 = secY * 150;\n\t\tint num4 = num3 + 150;\n\t\tint num5 = num / textureMaxWidth;\n\t\tint num6 = num3 / textureMaxHeight;\n\t\tint num7 = num % textureMaxWidth;\n\t\tint num8 = num3 % textureMaxHeight;\n\t\tif (!checkMap(num5, num6))\n\t\t{\n\t\t\treturn;\n\t\t}\n\t\tint num9 = 0;\n\t\t_ = Color.Transparent;\n\t\tfor (int i = num3; i < num4; i++)\n\t\t{\n\t\t\tfor (int j = num; j < num2; j++)\n\t\t\t{\n\t\t\t\tMapTile tile = Main.Map[j, i];\n\t\t\t\tmapColorCacheArray[num9] = MapHelper.GetMapTileXnaColor(tile, j, i);\n\t\t\t\tnum9++;\n\t\t\t}\n\t\t}\n\t\ttry\n\t\t{\n\t\t\tGraphicsDevice.SetRenderTarget(mapTarget[num5, num6]);\n\t\t}\n\t\tcatch (ObjectDisposedException)\n\t\t{\n\t\t\tinitMap[num5, num6] = false;\n\t\t\treturn;\n\t\t}\n\t\tMain.spriteBatch.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend);\n\t\tdouble totalMilliseconds = stopwatch.Elapsed.TotalMilliseconds;\n\t\tmapSectionTexture.SetData(mapColorCacheArray, 0, mapColorCacheArray.Length);\n\t\t_ = stopwatch.Elapsed.TotalMilliseconds;\n\t\ttotalMilliseconds = stopwatch.Elapsed.TotalMilliseconds;\n\t\tMain.spriteBatch.Draw(mapSectionTexture, new Vector2(num7, num8), Color.White);\n\t\tMain.spriteBatch.End();\n\t\tGraphicsDevice.SetRenderTarget(null);\n\t\t_ = stopwatch.Elapsed.TotalMilliseconds;\n\t\tstopwatch.Stop();\n\t}\n\n\tpublic static void CheckMapTargets()",
+    "After": "\t\t\t}\n\t\t}\n\t}\n\n\tpublic static void CheckMapTargets()"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Resample any pending Vita section after clearing map targets",
+    "Before": "\t\t\tMain.clearMap = false;",
+    "After": "\t\t\tMain.clearMap = false;\n\t\t\tif (_vitaMapRowsPrepared >= 0)\n\t\t\t{\n\t\t\t\tRestartVitaMapSection();\n\t\t\t}"
+  },
+  {
+    "File": "Terraria/Terraria/MapRenderer.cs",
+    "Reason": "Keep prepared Vita section pixels current as live map changes are drawn",
+    "Before": "\t\tMain.spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Vector2(num, num2), new Rectangle(0, 0, num4, num3), mapTileXnaColor, 0f, default(Vector2), 1f, SpriteEffects.None, 0f);",
+    "After": "\t\tMain.spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Vector2(num, num2), new Rectangle(0, 0, num4, num3), mapTileXnaColor, 0f, default(Vector2), 1f, SpriteEffects.None, 0f);\n\t\tUpdatePreparedVitaMapPixels(i, rY * textureMaxHeight + num2, num4, num3, mapTileXnaColor);"
+  },
+  {
+    "File": "Terraria/Terraria/WorldSections.cs",
+    "Reason": "Discard the pending Vita section when the map traversal resets",
+    "Before": "\tpublic void ClearMapDraw()\n\t{\n\t\tfor",
+    "After": "\tpublic void ClearMapDraw()\n\t{\n\t\tMapRenderer.CancelVitaMapSection(this);\n\t\tfor"
+  },
+  {
+    "File": "Terraria/Terraria/WorldSections.cs",
+    "Reason": "Complete the Vita map section only when the renderer publishes it",
+    "Before": "\t\t\t\ty += num2;\n\t\t\t}\n\t\t}\n\t\tdata[y * width + x][2] = true;\n\t\tmapSectionsLeft--;\n\t\tprevMap.centerPos = playerPos;\n\t\tprevMap.X = x;\n\t\tprevMap.Y = y;\n\t\tprevMap.leg = num5;\n\t\tprevMap.xDir = num;\n\t\tprevMap.yDir = num2;\n\t\treturn true;\n\t}",
+    "After": "\t\t\t\ty += num2;\n\t\t\t}\n\t\t}\n\t\tprevMap.centerPos = playerPos;\n\t\tprevMap.X = x;\n\t\tprevMap.Y = y;\n\t\tprevMap.leg = num5;\n\t\tprevMap.xDir = num;\n\t\tprevMap.yDir = num2;\n\t\treturn true;\n\t}\n\n\tinternal void MarkVitaMapSectionDrawn(int x, int y)\n\t{\n\t\tdata[y * width + x][2] = true;\n\t\tmapSectionsLeft--;\n\t}"
+  },
+  {
+    "File": "Terraria/Terraria.Map/WorldMap.cs",
+    "Reason": "Read a contiguous Vita map column once per section slice",
+    "Before": "\tpublic MapTile this[int x, int y] => _tiles[x, y];",
+    "After": "\tpublic MapTile this[int x, int y] => _tiles[x, y];\n\n\tinternal MapTile[] GetVitaMapColumn(int x, int y) => _tiles.GetColumn(x, y);"
   },
   {
     "File": "Terraria/Terraria/Main.cs",

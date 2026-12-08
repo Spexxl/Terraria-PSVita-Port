@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using ReLogic.Content.Sources;
 using ReLogic.Localization.IME;
@@ -18,6 +19,66 @@ internal static class Program
         if (!condition)
             throw new Exception(description);
         _checks++;
+    }
+
+    private static void CheckVitaMapSections()
+    {
+        const BindingFlags privateStatic = BindingFlags.Static | BindingFlags.NonPublic;
+        var renderer = typeof(Terraria.MapRenderer);
+        var rows = renderer.GetField("_vitaMapRowsPrepared", privateStatic);
+        var sectionPoint = renderer.GetField("_vitaMapSection", privateStatic);
+        var pixels = (Color[])renderer.GetField("_vitaMapSectionColors", privateStatic).GetValue(null);
+        var hasPixels = renderer.GetField("_vitaMapHasPixels", privateStatic);
+        var restart = (Action)Delegate.CreateDelegate(typeof(Action), renderer.GetMethod("RestartVitaMapSection", privateStatic));
+        var prepare = (Action<WorldMap>)Delegate.CreateDelegate(typeof(Action<WorldMap>),
+            renderer.GetMethod("PrepareVitaMapRows", privateStatic));
+        var updatePixels = renderer.GetMethod("UpdatePreparedVitaMapPixels", privateStatic);
+        const int width = Terraria.Main.sectionWidth;
+        const int height = Terraria.Main.sectionHeight;
+
+        Terraria.Program.SavePath = Path.GetFullPath("map-fixture");
+        MapHelper.Initialize();
+        var map = new WorldMap(width * 2, height * 2);
+        var painted = MapTile.Create(1, 180, 7);
+        var bright = MapTile.Create(2, 255, 0);
+        map.SetTile(width, height, ref painted);
+        map.SetTile(width + 1, height + 6, ref bright);
+        map.SetTile(width * 2 - 1, height * 2 - 1, ref bright);
+        var sections = new Terraria.WorldSections(2, 2);
+        var player = new Vector2(16 * (width + 100), 16 * (height + 75));
+        Check(sections.GetNextMapDraw(player, out int x, out int y) && x == 1 && y == 1 &&
+            !sections.MapSectionDrawn(x, y), "Vita selects the nearby section without marking it drawn early");
+        sectionPoint.SetValue(null, new Point(x, y));
+        renderer.GetField("_vitaMapSectionOwner", privateStatic).SetValue(null, sections);
+        restart();
+        prepare(map);
+        var changed = new Color(83, 114, 175);
+        updatePixels.Invoke(null, new object[] { width - 1, height + 4, 2, 4, changed });
+        Check((int)rows.GetValue(null) == 6 && pixels[0] == MapHelper.GetMapTileXnaColor(painted, width, height) &&
+            pixels[4 * width] == changed && pixels[5 * width] == changed && pixels[5 * width + 1] == Color.Transparent,
+            "Vita map slices keep colors, coordinates and live changes within prepared rows");
+        while ((int)rows.GetValue(null) < height)
+            prepare(map);
+        Check(pixels[6 * width + 1] == MapHelper.GetMapTileXnaColor(bright, width + 1, height + 6) &&
+            pixels[pixels.Length - 1] == MapHelper.GetMapTileXnaColor(bright, width * 2 - 1, height * 2 - 1) &&
+            pixels[5 * width] == changed, "Finishing a Vita section preserves earlier rows and its bottom edge");
+
+        renderer.GetMethod("CompleteVitaMapSection", privateStatic).Invoke(null, new object[] { sections });
+        Check(sections.MapSectionDrawn(x, y) && sections.GetNextMapDraw(player, out int nextX, out int nextY) &&
+            (nextX != x || nextY != y), "Vita advances its original traversal once the section is complete");
+        restart();
+        prepare(map);
+        sections.ClearMapDraw();
+        Check((int)rows.GetValue(null) == -1 && !sections.MapSectionDrawn(x, y) &&
+            sections.GetNextMapDraw(player, out int resetX, out int resetY) && resetX == x && resetY == y,
+            "A Vita map refresh discards partial work and restarts at the player");
+
+        map.Clear();
+        restart();
+        while ((int)rows.GetValue(null) < height)
+            prepare(map);
+        Check(!(bool)hasPixels.GetValue(null) && pixels.All(pixel => pixel == Color.Transparent),
+            "A blank Vita section can skip the upload without retaining stale pixels");
     }
 
     private static void Main()
@@ -281,6 +342,7 @@ internal static class Program
             "Clearing map edges preserves interior exploration");
         map.Clear();
         Check(!map.IsRevealed(50, 50), "Clearing the minimap removes prior exploration");
+        CheckVitaMapSections();
         foreach (Assembly assembly in new[] { game, typeof(Platform).Assembly })
         {
             var references = assembly.GetReferencedAssemblies().Select(n => n.Name).ToArray();
