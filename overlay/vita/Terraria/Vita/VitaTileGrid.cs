@@ -124,6 +124,44 @@ public sealed class VitaTileGrid
         return endX;
     }
 
+    private uint _liquidScanTick = uint.MaxValue;
+    private int _liquidScanY0;
+    private int _liquidScanY1;
+    private int _liquidScanX0;
+    private int _liquidScanX1;
+    private bool _liquidScanResult;
+
+    public bool AnyLiquidInRows(int y0, int y1, int x, int endX)
+    {
+        uint tick = Main.GameUpdateCount;
+        if (_liquidScanTick == tick && _liquidScanY0 == y0 && _liquidScanY1 == y1 &&
+            _liquidScanX0 == x && _liquidScanX1 == endX)
+            return _liquidScanResult;
+        int start = Math.Max(0, y0);
+        int limit = Math.Min(_height, y1);
+        bool found = false;
+        for (int y = start; y < limit && !found; y++)
+            found = RowHasLiquid(y, x, endX);
+        _liquidScanTick = tick;
+        _liquidScanY0 = y0;
+        _liquidScanY1 = y1;
+        _liquidScanX0 = x;
+        _liquidScanX1 = endX;
+        _liquidScanResult = found;
+        return found;
+    }
+
+    public bool RowHasLiquid(int y, int x, int endX)
+    {
+        if ((uint)y >= (uint)_height)
+            return false;
+        if (x < 0)
+            x = 0;
+        if (endX > _width)
+            endX = _width;
+        return x < endX && FindNextLiquidInRow(y, x, endX) < endX;
+    }
+
     public Tile this[int x, int y]
     {
         get
