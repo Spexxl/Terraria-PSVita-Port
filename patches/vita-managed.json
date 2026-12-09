@@ -1807,5 +1807,11 @@
     "Reason": "Measure WorldGen.UpdateWorld phases when profiling is enabled",
     "Before": "\t\tSpawnFallingObjects();\n\t}\n\n\tprivate static void UpdatePrioritizedTownNPC()",
     "After": "\t\tVitaLaunch.RecordWorldPhase(4, ref _vitaWorldPhase);\n\t\tSpawnFallingObjects();\n\t}\n\n\tprivate static void UpdatePrioritizedTownNPC()"
+  },
+  {
+    "File": "Terraria/Terraria.Graphics/TileBatch.cs",
+    "Reason": "Build vertices directly for ordinary untransformed tiles",
+    "Before": "\t\t\t\tfor (int i = 0; i < count; i++)\n\t\t\t\t{\n\t\t\t\t\tfloat num3;",
+    "After": "\t\t\t\tfor (int i = 0; i < count; i++)\n\t\t\t\t{\n\t\t\t\t\t// The ordinary, untransformed tile needs no corner loop or trigonometry.\n\t\t\t\t\tif (ptr3->Rotation == 0f && ptr3->Origin.X == 0f && ptr3->Origin.Y == 0f &&\n\t\t\t\t\t\tptr3->Effects == SpriteEffects.None && ptr3->Source.Z > 0f && ptr3->Source.W > 0f)\n\t\t\t\t\t{\n\t\t\t\t\t\tfloat left = ptr3->Destination.X;\n\t\t\t\t\t\tfloat top = ptr3->Destination.Y;\n\t\t\t\t\t\tfloat right = left + ptr3->Destination.Z;\n\t\t\t\t\t\tfloat bottom = top + ptr3->Destination.W;\n\t\t\t\t\t\tfloat u0 = ptr3->Source.X * num;\n\t\t\t\t\t\tfloat v0 = ptr3->Source.Y * num2;\n\t\t\t\t\t\tfloat u1 = (ptr3->Source.X + ptr3->Source.Z) * num;\n\t\t\t\t\t\tfloat v1 = (ptr3->Source.Y + ptr3->Source.W) * num2;\n\t\t\t\t\t\tptr4[0].Position = new Vector3(left, top, 0f);\n\t\t\t\t\t\tptr4[1].Position = new Vector3(right, top, 0f);\n\t\t\t\t\t\tptr4[2].Position = new Vector3(right, bottom, 0f);\n\t\t\t\t\t\tptr4[3].Position = new Vector3(left, bottom, 0f);\n\t\t\t\t\t\tptr4[0].TextureCoordinate = new Vector2(u0, v0);\n\t\t\t\t\t\tptr4[1].TextureCoordinate = new Vector2(u1, v0);\n\t\t\t\t\t\tptr4[2].TextureCoordinate = new Vector2(u1, v1);\n\t\t\t\t\t\tptr4[3].TextureCoordinate = new Vector2(u0, v1);\n\t\t\t\t\t\tptr4[0].Color = ptr3->Colors.TopLeftColor;\n\t\t\t\t\t\tptr4[1].Color = ptr3->Colors.TopRightColor;\n\t\t\t\t\t\tptr4[2].Color = ptr3->Colors.BottomRightColor;\n\t\t\t\t\t\tptr4[3].Color = ptr3->Colors.BottomLeftColor;\n\t\t\t\t\t\tptr4 += 4;\n\t\t\t\t\t\tptr3++;\n\t\t\t\t\t\tcontinue;\n\t\t\t\t\t}\n\t\t\t\t\tfloat num3;"
   }
 ]
