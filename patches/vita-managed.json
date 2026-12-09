@@ -1771,5 +1771,41 @@
     "Reason": "Skip the wall light switch for the wall types that never emit light",
     "Before": "\tprivate void ApplyWallLight(Tile tile, int x, int y, ref FastRandom localRandom, ref Vector3 lightColor)\n\t{\n",
     "After": "\tprivate static bool[] _vitaWallEmitsLight;\n\n\tprivate static bool[] BuildVitaWallEmitsLight()\n\t{\n\t\tbool[] mask = new bool[WallID.Count];\n\t\tint[] walls = { 33, 44, 137, 153, 154, 155, 156, 164, 165, 166, 174, 175, 176, 182, 341, 342, 343, 344, 345, 346, 357 };\n\t\tfor (int i = 0; i < walls.Length; i++)\n\t\t\tmask[walls[i]] = true;\n\t\treturn _vitaWallEmitsLight = mask;\n\t}\n\n\tinternal static bool VitaWallEmitsLight(ushort wall)\n\t{\n\t\tbool[] mask = _vitaWallEmitsLight ?? BuildVitaWallEmitsLight();\n\t\treturn wall < mask.Length && mask[wall];\n\t}\n\n\tprivate void ApplyWallLight(Tile tile,int x,int y,ref FastRandom localRandom,ref Vector3 lightColor)\n\t{\n\t\tif (!VitaWallEmitsLight(tile.wall))\n\t\t{\n\t\t\treturn;\n\t\t}\n"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Measure WorldGen.UpdateWorld phases when profiling is enabled",
+    "Before": "\t\tint wallDist = 3;\n\t\tWiring.UpdateMech();",
+    "After": "\t\tlong _vitaWorldPhase = VitaLaunch.StartWorldProfile();\n\t\tint wallDist = 3;\n\t\tWiring.UpdateMech();"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Measure WorldGen.UpdateWorld phases when profiling is enabled",
+    "Before": "\t\tLiquid.skipCount++;\n\t\tif (Liquid.skipCount > 1)",
+    "After": "\t\tVitaLaunch.RecordWorldPhase(0, ref _vitaWorldPhase);\n\t\tLiquid.skipCount++;\n\t\tif (Liquid.skipCount > 1)"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Measure WorldGen.UpdateWorld phases when profiling is enabled",
+    "Before": "\t\tSpawnStormLightning();\n\t\tint worldUpdateRate",
+    "After": "\t\tVitaLaunch.RecordWorldPhase(1, ref _vitaWorldPhase);\n\t\tSpawnStormLightning();\n\t\tint worldUpdateRate"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Measure WorldGen.UpdateWorld phases when profiling is enabled",
+    "Before": "\t\tCheckForHousesNearAPlayer();\n\t\tif (Main.isThereAWorldSurface)",
+    "After": "\t\tCheckForHousesNearAPlayer();\n\t\tVitaLaunch.RecordWorldPhase(2, ref _vitaWorldPhase);\n\t\tif (Main.isThereAWorldSurface)"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Measure WorldGen.UpdateWorld phases when profiling is enabled",
+    "Before": "\t\tgrowGrassUnderground = false;\n\t\tif (Main.remixWorld)",
+    "After": "\t\tVitaLaunch.RecordWorldPhase(3, ref _vitaWorldPhase);\n\t\tgrowGrassUnderground = false;\n\t\tif (Main.remixWorld)"
+  },
+  {
+    "File": "Terraria/Terraria/WorldGen.cs",
+    "Reason": "Measure WorldGen.UpdateWorld phases when profiling is enabled",
+    "Before": "\t\tSpawnFallingObjects();\n\t}\n\n\tprivate static void UpdatePrioritizedTownNPC()",
+    "After": "\t\tVitaLaunch.RecordWorldPhase(4, ref _vitaWorldPhase);\n\t\tSpawnFallingObjects();\n\t}\n\n\tprivate static void UpdatePrioritizedTownNPC()"
   }
 ]

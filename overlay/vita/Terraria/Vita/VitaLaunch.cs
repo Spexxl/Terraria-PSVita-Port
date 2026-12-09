@@ -31,11 +31,25 @@ public static class VitaLaunch
     private static long _endDrawTotal, _endDrawMax;
     private static long _cycleTotal, _cycleMax;
     private static long _gapTotal;
+    // Report generation runs after EndDraw and is included in the next cycle.
+    private static long _previousReportTicks;
     private static int _updates, _draws, _endDraws, _cycles, _slowCycles, _stallCycles;
     private static int _gc0, _gc1, _gc2;
     private static int _gc0Total, _gc1Total, _gc2Total;
 
     public static bool ProfileFrames => _profileFrames;
+    private static readonly long[] _worldPhaseTicks = new long[5];
+
+    public static long StartWorldProfile() => _profileFrames ? Stopwatch.GetTimestamp() : 0;
+
+    public static void RecordWorldPhase(int phase, ref long start)
+    {
+        if (start == 0)
+            return;
+        long now = Stopwatch.GetTimestamp();
+        _worldPhaseTicks[phase] += now - start;
+        start = now;
+    }
 
     private const int TimeLogCapacity = 96;
     private const int TimeLogTopCount = 18;
@@ -102,14 +116,15 @@ public static class VitaLaunch
         Array.Clear(_uiLogNames, 0, _uiLogCount);
         Array.Clear(_uiLogMs, 0, _uiLogCount);
         _uiLogCount = 0;
+        Array.Clear(_worldPhaseTicks, 0, _worldPhaseTicks.Length);
     }
 
-    private static void DumpTimeLoggerSamples(int frames)
+    private static void DumpTimeLoggerSamples(TextWriter output, int frames)
     {
         if (_profileFrames && _timeLogCount > 0)
         {
             bool[] selected = new bool[TimeLogCapacity];
-            Console.WriteLine("Vita: TimeLogger top mean ms/frame, frames=" + frames);
+            output.WriteLine("Vita: TimeLogger top mean ms/frame, frames=" + frames);
             int limit = Math.Min(TimeLogTopCount, _timeLogCount);
             for (int rank = 0; rank < limit; rank++)
             {
@@ -120,12 +135,12 @@ public static class VitaLaunch
                         best = i;
                 }
                 selected[best] = true;
-                Console.WriteLine("Vita: TL " + (rank + 1) + " " +
+                output.WriteLine("Vita: TL " + (rank + 1) + " " +
                     _timeLogNames[best] + "=" + (_timeLogMs[best] / frames).ToString("F3") +
                     "ms/frame");
             }
             if (_timeLogDropped != 0)
-                Console.WriteLine("Vita: TL dropped samples=" + _timeLogDropped);
+                output.WriteLine("Vita: TL dropped samples=" + _timeLogDropped);
         }
         if (_profileFrames && _uiLogCount > 0)
         {
@@ -140,7 +155,7 @@ public static class VitaLaunch
                         best = i;
                 }
                 uiSelected[best] = true;
-                Console.WriteLine("Vita: UI " + (rank + 1) + " " +
+                output.WriteLine("Vita: UI " + (rank + 1) + " " +
                     _uiLogNames[best] + "=" + (_uiLogMs[best] / frames).ToString("F3") +
                     "ms/frame");
             }
@@ -245,9 +260,17 @@ public static class VitaLaunch
             if (!stall && _cycles < 60)
                 return;
             double ms = 1000.0 / Stopwatch.Frequency;
-            Console.WriteLine($"Vita: profile frames={_cycles} updates={_updates} draws={_draws} enddraws={_endDraws} cycle_mean={_cycleTotal * ms / _cycles:F2}ms cycle_max={_cycleMax * ms:F2}ms update_sum={_updateTotal * ms:F1}ms update_max={_updateMax * ms:F2}ms draw_mean={_drawTotal * ms / Math.Max(1, _draws):F2}ms draw_max={_drawMax * ms:F2}ms enddraw_mean={_endDrawTotal * ms / Math.Max(1, _endDraws):F2}ms enddraw_max={_endDrawMax * ms:F2}ms gap_sum={_gapTotal * ms:F1}ms over50={_slowCycles} over2s={_stallCycles} gc0={_gc0Total} gc1={_gc1Total} gc2={_gc2Total} managed={GC.GetTotalMemory(false) / 1024}KiB");
-            DumpTimeLoggerSamples(_cycles);
+            long reportStart = Stopwatch.GetTimestamp();
+            // Emit the entire diagnostic block in one write; the file logger
+            // flushes each write, which otherwise stalls a gameplay frame.
+            using var report = new StringWriter();
+            report.WriteLine($"Vita: profile frames={_cycles} updates={_updates} draws={_draws} enddraws={_endDraws} cycle_mean={_cycleTotal * ms / _cycles:F2}ms cycle_max={_cycleMax * ms:F2}ms update_sum={_updateTotal * ms:F1}ms update_max={_updateMax * ms:F2}ms draw_mean={_drawTotal * ms / Math.Max(1, _draws):F2}ms draw_max={_drawMax * ms:F2}ms enddraw_mean={_endDrawTotal * ms / Math.Max(1, _endDraws):F2}ms enddraw_max={_endDrawMax * ms:F2}ms gap_sum={_gapTotal * ms:F1}ms over50={_slowCycles} over2s={_stallCycles} gc0={_gc0Total} gc1={_gc1Total} gc2={_gc2Total} managed={GC.GetTotalMemory(false) / 1024}KiB");
+            report.WriteLine($"Vita: profile previous_report={_previousReportTicks * ms:F2}ms");
+            report.WriteLine($"Vita: world profile frames={_cycles} setup={_worldPhaseTicks[0] * ms:F2}ms liquid={_worldPhaseTicks[1] * ms:F2}ms town={_worldPhaseTicks[2] * ms:F2}ms surface={_worldPhaseTicks[3] * ms:F2}ms underground={_worldPhaseTicks[4] * ms:F2}ms");
+            DumpTimeLoggerSamples(report, _cycles);
+            Console.Write(report.ToString());
             ResetProfileBlock();
+            _previousReportTicks = Stopwatch.GetTimestamp() - reportStart;
         }
     }
 
