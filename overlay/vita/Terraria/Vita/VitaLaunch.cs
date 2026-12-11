@@ -409,6 +409,7 @@ public static class VitaLaunch
                 throw new DirectoryNotFoundException("Stage your Terraria Content folder at " + ContentPath);
             // The native launcher must set the working directory for crash logs
             // and load dependencies from disk; never Assembly.Load(byte[]).
+            Graphics.Light.VitaLightingWorker.StartSession();
             Program.LaunchGame(args);
             return 0;
         }
@@ -417,6 +418,10 @@ public static class VitaLaunch
             try { File.AppendAllText(DataPath + "/boot-error.log", error + "\n"); } catch { }
             Console.Error.WriteLine(error);
             return 1;
+        }
+        finally
+        {
+            Graphics.Light.VitaLightingWorker.EndSession();
         }
     }
 }
