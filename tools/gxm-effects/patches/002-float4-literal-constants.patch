@@ -1,0 +1,19 @@
+diff --git a/src/spirv/spirv_cross_adapter.cpp b/src/spirv/spirv_cross_adapter.cpp
+index 0000000..0000000
+--- a/src/spirv/spirv_cross_adapter.cpp
++++ b/src/spirv/spirv_cross_adapter.cpp
+@@ -1950,6 +1950,14 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+                             values[id]=composed;
+                             return true;
+                         }
++                        if (result_type==backend::TypedType::F32x4) {
++                            // Non-splat float4 constants (e.g. (-1,-1,-1,1) in
++                            // FilterInvert) materialize as literals directly.
++                            value=program.literal_f32x4(vector_constant->second);
++                            if (value.kind()==backend::TypedValueKind::None) return false;
++                            values[id]=value;
++                            return true;
++                        }
+                         for (uint8_t lane=1;lane<components;++lane)
+                             if (vector_constant->second[lane]!=vector_constant->second[0]) return false;
+                         const auto scalar=program.literal_f32(vector_constant->second[0]);
