@@ -161,7 +161,7 @@ done
 arm-vita-eabi-gcc -O2 -g -Wall -Wextra -Wl,-q -Wl,-Map,"$OUT/launcher.map" \
     -o "$OUT/launcher.elf" "$ROOT/launcher/main.c" "$ROOT/launcher/semaphore.c" "${AOT_ARGS[@]}" "${KUBRIDGE_FLAGS[@]}" \
     -L"$TC/lib" "${WRAPS[@]}" \
-    -Wl,--wrap=sem_init,--wrap=sem_destroy,--wrap=sem_post,--wrap=sem_post_multiple,--wrap=sem_wait,--wrap=sem_trywait,--wrap=sem_timedwait -Wl,--wrap=sceKernelAllocMemBlock -Wl,--wrap=sceKernelAllocMemBlockForVM \
+    -Wl,--wrap=sem_init,--wrap=sem_destroy,--wrap=sem_post,--wrap=sem_post_multiple,--wrap=sem_wait,--wrap=sem_trywait,--wrap=sem_timedwait -Wl,--wrap=sceKernelAllocMemBlock -Wl,--wrap=sceKernelAllocMemBlockForVM -Wl,--wrap=sceCtrlPeekBufferPositive2 \
     -Wl,--start-group -lmonosgen-2.0 -lvitanative -lvitashim -lpthread -lm -lz \
     "${GRAPHICS[@]}" "${STUBS[@]}" "${KUBRIDGE_LIBS[@]}" -Wl,--end-group
 if [ "${RUNTIME_MIXED_AOT:-0}" = 1 ]; then
