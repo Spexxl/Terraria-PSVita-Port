@@ -101,17 +101,39 @@ expected = {
     (0.33, 0.61): (0, 0, 200),
     (0.57, 0.61): (240, 240, 0),
 }
+tolerances = {}
+if sys.argv[2] in ('vita3k.png', 'vita3k-effect.png'):
+    expected[(0.19, 0.40)] = (255, 255, 255)
+    expected[(0.138, 0.173)] = (255, 0, 0)
+    expected[(0.348, 0.173)] = (0, 255, 0)
+    expected[(0.850, 0.302)] = (255, 255, 255)
+    expected[(0.850, 0.711)] = (20, 20, 20)
+    expected[(0.149, 0.506)] = (255, 255, 255)
+    expected[(0.149, 0.791)] = (20, 20, 20)
 if sys.argv[2] in ('vita3k-mono.png', 'vita3k-mono-effect.png'):
     expected = {(x, y): (64, 128, 191) if x < 0.25 else (240, 0, 0) if x < 0.5 else (0, 240, 0)
                 for x, y in expected}
     expected[(0.33, 0.81)] = (240, 240, 0)
+if sys.argv[2] == 'vita3k-mono.png':
+    expected[(0.378, 0.197)] = (240, 0, 0)
+    expected[(0.622, 0.197)] = (0, 240, 0)
+    expected[(0.852, 0.548)] = (0, 240, 0)
+    expected[(0.852, 0.248)] = (64, 128, 191)
+    expected[(0.134, 0.787)] = (0, 240, 0)
+    expected[(0.134, 0.260)] = (64, 128, 191)
+    expected[(0.849, 0.171)] = (240, 0, 0)
+    expected[(0.590, 0.760)] = (255, 255, 255)
+    expected[(0.762, 0.760)] = (143, 143, 143)
+    tolerances[(0.590, 0.760)] = 24
+    tolerances[(0.762, 0.760)] = 24
 if sys.argv[2] == 'vita3k-mono-effect.png':
     expected[(0.53, 0.81)] = (32, 184, 215)
     expected[(0.51, 0.81)] = (64, 128, 191)
 for (x, y), color in expected.items():
     i = (int(y * height) * width + int(x * width)) * 3
     sample = tuple(pixels[i:i + 3])
-    if any(abs(a - b) > 2 for a, b in zip(sample, color, strict=True)):
+    tolerance = tolerances.get((x, y), 2)
+    if any(abs(a - b) > tolerance for a, b in zip(sample, color, strict=True)):
         raise SystemExit(f'pixel at ({x}, {y}): expected {color}, got {sample}')
 print(f'Vita3K: {len(expected)} pixels matched the GXM output')
 PY

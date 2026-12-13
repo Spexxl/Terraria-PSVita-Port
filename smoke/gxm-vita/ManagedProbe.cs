@@ -129,6 +129,54 @@ internal static unsafe class ManagedProbe
         public int SampleMask;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Viewport
+    {
+        public int X, Y, W, H;
+        public float MinDepth, MaxDepth;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect
+    {
+        public int X, Y, W, H;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RasterizerState
+    {
+        public int FillMode, CullMode;
+        public float DepthBias, SlopeScaleDepthBias;
+        public byte ScissorEnable, MultiSampleAA;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DepthStencilState
+    {
+        public byte DepthEnable, DepthWriteEnable;
+        public int DepthFunction;
+        public byte StencilEnable;
+        public int StencilMask, StencilWriteMask;
+        public byte TwoSided;
+        public int StencilFail, StencilDepthFail, StencilPass, StencilFunction;
+        public int CcwStencilFail, CcwStencilDepthFail, CcwStencilPass, CcwStencilFunction;
+        public int ReferenceStencil;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SamplerState
+    {
+        public int Filter, AddressU, AddressV, AddressW;
+        public float MipBias;
+        public int MaxAnisotropy, MaxMipLevel;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByteColor
+    {
+        public byte R, G, B, A;
+    }
+
     [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr FNA3D_CreateDevice(ref Presentation parameters, byte debug);
     [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
@@ -158,7 +206,7 @@ internal static unsafe class ManagedProbe
     [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
     private static extern void FNA3D_ApplyVertexBufferBindings(IntPtr device, ref Binding binding, int count, byte updated, int baseVertex);
     [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void FNA3D_VerifySampler(IntPtr device, int slot, IntPtr texture, IntPtr sampler);
+    private static extern void FNA3D_VerifySampler(IntPtr device, int slot, IntPtr texture, ref SamplerState sampler);
     [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
     private static extern void FNA3D_SetBlendState(IntPtr device, ref BlendState state);
     [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
@@ -173,15 +221,61 @@ internal static unsafe class ManagedProbe
     private static extern void FNA3D_AddDisposeTexture(IntPtr device, IntPtr texture);
     [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
     private static extern byte FNA3D_SupportsNoOverwrite(IntPtr device);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetViewport(IntPtr device, ref Viewport viewport);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetScissorRect(IntPtr device, ref Rect rect);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_ApplyRasterizerState(IntPtr device, ref RasterizerState state);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetDepthStencilState(IntPtr device, ref DepthStencilState state);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_DrawPrimitives(IntPtr device, int primitive, int vertexStart, int primitiveCount);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr FNA3D_GenDepthStencilRenderbuffer(IntPtr device, int width, int height, int format, int samples);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_AddDisposeRenderbuffer(IntPtr device, IntPtr renderbuffer);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetRenderTargets(IntPtr device, IntPtr targets, int count, IntPtr depthBuffer, int depthFormat, byte preserve);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_GetBackbufferSize(IntPtr device, out int width, out int height);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FNA3D_GetBackbufferSurfaceFormat(IntPtr device);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FNA3D_GetBackbufferDepthFormat(IntPtr device);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FNA3D_GetBackbufferMultiSampleCount(IntPtr device);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_GetMaxTextureSlots(IntPtr device, out int textures, out int vertexTextures);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FNA3D_GetMaxMultiSampleCount(IntPtr device, int format, int preferred);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetBlendFactor(IntPtr device, ref ByteColor factor);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_GetBlendFactor(IntPtr device, out ByteColor factor);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetMultiSampleMask(IntPtr device, int mask);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FNA3D_GetMultiSampleMask(IntPtr device);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetReferenceStencil(IntPtr device, int reference);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FNA3D_GetReferenceStencil(IntPtr device);
 
     private static void DrawQuad(IntPtr device, IntPtr vertices, IntPtr indices, int left, int top, int bottom,
                                  uint color, ushort first, int options)
     {
+        DrawQuadSized(device, vertices, indices, left, top, 256, bottom - top, color, first, options);
+    }
+
+    private static void DrawQuadSized(IntPtr device, IntPtr vertices, IntPtr indices, int left, int top,
+                                      int width, int height, uint color, ushort first, int options)
+    {
         Vertex* quad = stackalloc Vertex[4];
         quad[0] = new Vertex { X = left, Y = top, Color = color };
-        quad[1] = new Vertex { X = left + 256, Y = top, Color = color, U = 1 };
-        quad[2] = new Vertex { X = left, Y = bottom, Color = color, V = 1 };
-        quad[3] = new Vertex { X = left + 256, Y = bottom, Color = color, U = 1, V = 1 };
+        quad[1] = new Vertex { X = left + width, Y = top, Color = color, U = 1 };
+        quad[2] = new Vertex { X = left, Y = top + height, Color = color, V = 1 };
+        quad[3] = new Vertex { X = left + width, Y = top + height, Color = color, U = 1, V = 1 };
         ushort* elements = stackalloc ushort[6] { first, (ushort)(first + 1), (ushort)(first + 2),
                                                   (ushort)(first + 2), (ushort)(first + 1), (ushort)(first + 3) };
         FNA3D_SetVertexBufferData(device, vertices, first * sizeof(Vertex), quad, 4, sizeof(Vertex), sizeof(Vertex), options);
@@ -191,16 +285,36 @@ internal static unsafe class ManagedProbe
 
     public static int Main()
     {
-        var parameters = new Presentation { Width = 960, Height = 544 };
+        var parameters = new Presentation { Width = 960, Height = 544, Depth = 1 };
         var device = FNA3D_CreateDevice(ref parameters, 0);
         if (device == IntPtr.Zero) throw new InvalidOperationException("Could not create the native GXM device");
         IntPtr texture = IntPtr.Zero;
+        IntPtr samplerTexture = IntPtr.Zero;
+        IntPtr depthBuffer = IntPtr.Zero;
 #if GXMEFFECT
         IntPtr effect = IntPtr.Zero;
         IntPtr sprite = IntPtr.Zero;
 #endif
         try
         {
+            FNA3D_GetBackbufferSize(device, out int bbWidth, out int bbHeight);
+            FNA3D_GetMaxTextureSlots(device, out int maxTextures, out int maxVertexTextures);
+            if (bbWidth != 960 || bbHeight != 544 || FNA3D_GetBackbufferSurfaceFormat(device) != 0 ||
+                FNA3D_GetBackbufferDepthFormat(device) != 1 || FNA3D_GetBackbufferMultiSampleCount(device) != 0 ||
+                maxTextures != 1 || maxVertexTextures != 0 || FNA3D_GetMaxMultiSampleCount(device, 0, 4) != 0)
+                throw new InvalidOperationException("Unexpected backbuffer or feature info from the GXM device");
+            var blendFactor = new ByteColor { R = 128, G = 64, B = 32, A = 255 };
+            FNA3D_SetBlendFactor(device, ref blendFactor);
+            FNA3D_GetBlendFactor(device, out ByteColor readFactor);
+            FNA3D_SetMultiSampleMask(device, 7);
+            int multiSampleMask = FNA3D_GetMultiSampleMask(device);
+            FNA3D_SetMultiSampleMask(device, -1);
+            FNA3D_SetReferenceStencil(device, 5);
+            int referenceStencil = FNA3D_GetReferenceStencil(device);
+            FNA3D_SetReferenceStencil(device, 0);
+            if (readFactor.R != 128 || readFactor.G != 64 || readFactor.B != 32 || readFactor.A != 255 ||
+                multiSampleMask != 7 || referenceStencil != 5)
+                throw new InvalidOperationException("Blend factor, sample mask or reference stencil did not round-trip");
 #if GXMEFFECT
             effect = LoadEffect(device, "ScreenShader", out var effectData);
             sprite = LoadEffect(device, "SpriteEffect", out var spriteData);
@@ -208,7 +322,16 @@ internal static unsafe class ManagedProbe
             texture = FNA3D_CreateTexture2D(device, 0, 1, 1, 1, 0);
             uint white = uint.MaxValue;
             FNA3D_SetTextureData2D(device, texture, 0, 0, 1, 1, 0, &white, sizeof(uint));
-            var vertices = FNA3D_GenVertexBuffer(device, 1, 0, 13 * sizeof(Vertex));
+            samplerTexture = FNA3D_CreateTexture2D(device, 0, 2, 2, 1, 0);
+            byte* pattern = stackalloc byte[16] {
+                255, 255, 255, 255, 0, 0, 0, 255,
+                0, 0, 0, 255, 255, 255, 255, 255,
+            };
+            FNA3D_SetTextureData2D(device, samplerTexture, 0, 0, 2, 2, 0, (uint*)pattern, 16);
+            depthBuffer = FNA3D_GenDepthStencilRenderbuffer(device, 960, 544, 1, 0);
+            if (depthBuffer == IntPtr.Zero) throw new InvalidOperationException("Could not create the depth renderbuffer");
+            FNA3D_SetRenderTargets(device, IntPtr.Zero, 0, depthBuffer, 1, 0);
+            var vertices = FNA3D_GenVertexBuffer(device, 1, 0, 40 * sizeof(Vertex));
             var indices = FNA3D_GenIndexBuffer(device, 1, 0, 6 * sizeof(ushort));
             Element* declaration = stackalloc Element[3] {
                 new Element { Offset = 0, Format = 2, Usage = 0 },
@@ -217,7 +340,8 @@ internal static unsafe class ManagedProbe
             };
             var binding = new Binding { Buffer = vertices, Stride = sizeof(Vertex), Count = 3, Elements = declaration };
             FNA3D_ApplyVertexBufferBindings(device, ref binding, 1, 1, 0);
-            FNA3D_VerifySampler(device, 0, texture, IntPtr.Zero);
+            var pointClamp = new SamplerState { Filter = 1, AddressU = 1, AddressV = 1, AddressW = 1, MaxAnisotropy = 4 };
+            FNA3D_VerifySampler(device, 0, texture, ref pointClamp);
             if (FNA3D_SupportsNoOverwrite(device) == 0) throw new InvalidOperationException("Missing NoOverwrite support");
             var color = new Color { R = 0.25f, G = 0.5f, B = 0.75f, A = 1 };
             var opaque = new BlendState { ColorDestination = 1, AlphaDestination = 1, WriteMask = 15, SampleMask = -1 };
@@ -227,7 +351,7 @@ internal static unsafe class ManagedProbe
             for (int i = 0; i < 8; i++)
             {
                 FNA3D_SetBlendState(device, ref opaque);
-                FNA3D_Clear(device, 1, ref color, 0, 0);
+                FNA3D_Clear(device, 3, ref color, 1, 0);
 #if GXMEFFECT
                 const uint firstTint = uint.MaxValue, secondTint = uint.MaxValue, thirdTint = uint.MaxValue;
                 ApplySprite(device, sprite, spriteData, -96);
@@ -238,6 +362,56 @@ internal static unsafe class ManagedProbe
                 int shift = 0;
 #if GXMEFFECT
                 shift = 96;
+#endif
+#if !GXMEFFECT
+                /* Phase 1 state tests in free screen areas; they restore every
+                 * piece of state before the original quads below. */
+                var depthLessEqual = new DepthStencilState {
+                    DepthEnable = 1, DepthWriteEnable = 1, DepthFunction = 3,
+                    StencilMask = -1, StencilWriteMask = -1,
+                };
+                var depthLess = new DepthStencilState {
+                    DepthEnable = 1, DepthWriteEnable = 0, DepthFunction = 2,
+                    StencilMask = -1, StencilWriteMask = -1,
+                };
+                var depthOff = new DepthStencilState { StencilMask = -1, StencilWriteMask = -1 };
+                FNA3D_SetDepthStencilState(device, ref depthLessEqual);
+                DrawQuad(device, vertices, indices, 224, 16, 116, firstTint, 13, 0);
+                DrawQuad(device, vertices, indices, 480, 16, 116, firstTint, 17, 0);
+                FNA3D_SetDepthStencilState(device, ref depthLess);
+                DrawQuad(device, vertices, indices, 224, 16, 116, secondTint, 13, 0);
+                FNA3D_SetDepthStencilState(device, ref depthLessEqual);
+                DrawQuad(device, vertices, indices, 480, 16, 116, secondTint, 17, 0);
+                FNA3D_SetDepthStencilState(device, ref depthOff);
+
+                var quarterViewport = new Viewport { X = 480, Y = 272, W = 480, H = 272, MinDepth = 0, MaxDepth = 1 };
+                FNA3D_SetViewport(device, ref quarterViewport);
+                DrawQuadSized(device, vertices, indices, 0, 0, 960, 544, secondTint, 21, 0);
+                var fullViewport = new Viewport { X = 0, Y = 0, W = 960, H = 544, MinDepth = 0, MaxDepth = 1 };
+                FNA3D_SetViewport(device, ref fullViewport);
+
+                var rasterizerOn = new RasterizerState { ScissorEnable = 1, MultiSampleAA = 1 };
+                var rasterizerOff = new RasterizerState { MultiSampleAA = 1 };
+                FNA3D_ApplyRasterizerState(device, ref rasterizerOn);
+                var scissorStrip = new Rect { X = 0, Y = 272, W = 480, H = 272 };
+                FNA3D_SetScissorRect(device, ref scissorStrip);
+                DrawQuadSized(device, vertices, indices, 0, 0, 960, 544, secondTint, 25, 0);
+                FNA3D_ApplyRasterizerState(device, ref rasterizerOff);
+
+                Vertex* triangle = stackalloc Vertex[3];
+                triangle[0] = new Vertex { X = 800, Y = 16, Color = firstTint };
+                triangle[1] = new Vertex { X = 940, Y = 16, Color = firstTint };
+                triangle[2] = new Vertex { X = 800, Y = 116, Color = firstTint };
+                FNA3D_SetVertexBufferData(device, vertices, 29 * sizeof(Vertex), triangle, 3,
+                                          sizeof(Vertex), sizeof(Vertex), 0);
+                FNA3D_DrawPrimitives(device, 0, 29, 1);
+
+                var linearClamp = new SamplerState { Filter = 0, AddressU = 1, AddressV = 1, AddressW = 1, MaxAnisotropy = 4 };
+                FNA3D_VerifySampler(device, 0, samplerTexture, ref pointClamp);
+                DrawQuadSized(device, vertices, indices, 500, 420, 160, 90, uint.MaxValue, 32, 0);
+                FNA3D_VerifySampler(device, 0, samplerTexture, ref linearClamp);
+                DrawQuadSized(device, vertices, indices, 680, 420, 160, 90, uint.MaxValue, 36, 0);
+                FNA3D_VerifySampler(device, 0, texture, ref pointClamp);
 #endif
                 DrawQuad(device, vertices, indices, 224 + shift, 144, 400, firstTint, 1, 1);
 #if GXMEFFECT
@@ -272,7 +446,9 @@ internal static unsafe class ManagedProbe
             FNA3D_AddDisposeEffect(device, sprite);
             FNA3D_AddDisposeEffect(device, effect);
 #endif
+            FNA3D_AddDisposeTexture(device, samplerTexture);
             FNA3D_AddDisposeTexture(device, texture);
+            if (depthBuffer != IntPtr.Zero) FNA3D_AddDisposeRenderbuffer(device, depthBuffer);
             FNA3D_DestroyDevice(device);
         }
     }

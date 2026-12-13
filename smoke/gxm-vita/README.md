@@ -3,7 +3,9 @@
 `make test-gxm-native` builds and runs the direct SceGxm probe (title ID
 `TRRA00004`). It tests indexed sprite batches, alpha blending, a render target,
 switching between the clear and sprite shader pairs, changing the viewport
-between passes, and display swaps. The test checks six
+between passes, and display swaps. It also covers viewport, scissor and
+depth-stencil state, depth renderbuffers and backbuffer info queries through
+the FNA3D entry points. The test checks twelve
 pixels in a Vita3K screenshot as well as the guest log after eight frames.
 The guest links neither SDL3 nor vitaGL. The build extracts two compiled
 shader pairs from the SDK's SDL3 archive and includes their license notice.
@@ -29,8 +31,10 @@ eight frames with indexed draws and checks the host capture. It uses packed
 buffer and updates it twice: first an overlapping update must preserve the
 submitted draw, then a disjoint write can reuse the current storage. The last
 frame also disposes both buffers before presenting their queued draws. The probe
-uses a single texture and a fixed sprite shader. Arbitrary vertex declarations,
-sampler states and XNA effect application are still pending.
+also exercises non-indexed draws, viewport, scissor, depth-stencil and sampler
+states (point versus linear filtering) and backbuffer queries; sixteen pixels
+are checked. Arbitrary vertex declarations are still pending; sampler states
+are covered for the single fragment slot the device exposes.
 The GXM Mono build forces the probe entry point. A successful probe does not
 launch the game or require the PC game's assets. It keeps `vita3k-mono.png`
 and cleans the temporary runtime and assemblies.
