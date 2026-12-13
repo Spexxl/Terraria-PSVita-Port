@@ -25,6 +25,8 @@ typedef struct {
     Mapping mapping;
 } GpuBlock;
 
+struct GxmBuffer { GpuBlock storage; };
+
 typedef struct {
     float x, y, u, v, rgba[4];
 } Vertex;
@@ -52,7 +54,7 @@ struct GxmDevice {
     SceGxmContext *context;
     SceGxmRenderTarget *screen;
     SceGxmShaderPatcher *patcher;
-    GxmPipeline sprite, clear;
+    GxmPipeline sprite, packed, clear;
     const SceGxmProgramParameter *matrix, *clear_color;
     DisplayBuffer display[2];
     unsigned front, width, height, sprites_used;
@@ -95,6 +97,27 @@ static void release(GpuBlock *block)
     sceKernelFreeMemBlock(block->uid);
 }
 
+int gxm_buffer_create(GxmBuffer **buffer, unsigned size)
+{
+    *buffer = NULL;
+    if (!size || size > UINT32_MAX - 4095) return -EINVAL;
+    GxmBuffer *b = calloc(1, sizeof(*b));
+    if (!b) return -ENOMEM;
+    int rc = allocate(&b->storage, size, false, GPU_DATA);
+    if (rc < 0) { free(b); return rc; }
+    *buffer = b;
+    return 0;
+}
+
+void gxm_buffer_destroy(GxmBuffer *b)
+{
+    if (!b) return;
+    release(&b->storage);
+    free(b);
+}
+
+void *gxm_buffer_data(GxmBuffer *b) { return b->storage.data; }
+
 static void display_callback(const void *data)
 {
     const SceDisplayFrameBuf *frame = data;
@@ -131,6 +154,14 @@ static int create_pipelines(GxmDevice *d)
     int rc;
     const SceGxmVertexStream stream = {sizeof(Vertex), SCE_GXM_INDEX_SOURCE_INDEX_16BIT};
     rc = gxm_pipeline_create(&d->sprite, d->patcher, vs, fs, layout, names, 3, &stream, 1, true);
+    if (rc < 0) return rc;
+    SceGxmVertexAttribute packed[] = {
+        {0, 0, SCE_GXM_ATTRIBUTE_FORMAT_F32, 2, 0},
+        {0, 16, SCE_GXM_ATTRIBUTE_FORMAT_F32, 2, 0},
+        {0, 12, SCE_GXM_ATTRIBUTE_FORMAT_U8N, 4, 0},
+    };
+    const SceGxmVertexStream packed_stream = {24, SCE_GXM_INDEX_SOURCE_INDEX_16BIT};
+    rc = gxm_pipeline_create(&d->packed, d->patcher, vs, fs, packed, names, 3, &packed_stream, 1, false);
     if (rc < 0) return rc;
     d->matrix = sceGxmProgramFindParameterByName(vs, "wvp");
     if (!d->matrix) return -EINVAL;
@@ -209,17 +240,24 @@ fail:
     return rc;
 }
 
+void gxm_wait_idle(GxmDevice *d)
+{
+    if (!d->context) return;
+    if (d->in_scene) gxm_end(d);
+    sceGxmFinish(d->context);
+}
+
 void gxm_destroy(GxmDevice *d)
 {
     if (!d) return;
     if (d->initialized) sceGxmDisplayQueueFinish();
     if (d->context) {
-        if (d->in_scene) sceGxmEndScene(d->context, NULL, NULL);
-        sceGxmFinish(d->context);
+        gxm_wait_idle(d);
         sceGxmDestroyContext(d->context);
     }
     if (d->patcher) {
         gxm_pipeline_release(&d->clear);
+        gxm_pipeline_release(&d->packed);
         gxm_pipeline_release(&d->sprite);
         sceGxmShaderPatcherDestroy(d->patcher);
     }
@@ -367,6 +405,24 @@ int gxm_end(GxmDevice *d)
     if (!d->active_target) d->screen_ready = true;
     d->active_target = NULL;
     return 0;
+}
+
+int gxm_draw_packed_indexed(GxmDevice *d, const GxmTexture *t,
+                            GxmBuffer *vertices, unsigned vertex_offset,
+                            GxmBuffer *indices, unsigned index_offset, unsigned count)
+{
+    if (!d->in_scene || !t || t == d->active_target) return -EINVAL;
+    const float transform[16] = {
+        2.0f / d->width, 0, 0, 0, 0, -2.0f / d->height, 0, 0,
+        0, 0, 1, 0, -1, 1, 0, 1,
+    };
+    const GxmUniform matrix = {d->matrix, transform, 16};
+    int rc;
+    if ((rc = gxm_pipeline_bind(d->context, &d->packed, GXM_BLEND_OPAQUE, &matrix, 1, NULL, 0)) < 0 ||
+        (rc = sceGxmSetVertexStream(d->context, 0, (uint8_t *)gxm_buffer_data(vertices) + vertex_offset)) < 0 ||
+        (rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture)) < 0) return rc;
+    return sceGxmDraw(d->context, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16,
+                      (uint8_t *)gxm_buffer_data(indices) + index_offset, count);
 }
 
 int gxm_present(GxmDevice *d)

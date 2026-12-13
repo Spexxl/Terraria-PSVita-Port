@@ -40,13 +40,13 @@ if [[ "${1:-}" == --managed ]]; then
     mkdir -p "$data/managed" "$data/mono/4.5"
     cp "$MONO_BCL/mscorlib.dll" "$data/mono/4.5/"
     csc="$(dirname "$(readlink -f "$(command -v dotnet)")")/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll"
-    dotnet "$csc" -nologo -noconfig -nostdlib -r:"$MONO_BCL/mscorlib.dll" \
+    dotnet "$csc" -nologo -noconfig -nostdlib -unsafe -r:"$MONO_BCL/mscorlib.dll" \
         -out:"$data/managed/BootProbe.exe" "$ROOT/smoke/gxm-vita/ManagedProbe.cs"
     RUNTIME_GXM_PROBE=1 RUNTIME_KUBRIDGE=0 RUNTIME_MIXED_AOT=0 \
         RUNTIME_OUTPUT="$VITA3K_VIRTUAL_WORK/runtime" bash "$ROOT/tools/build-runtime.sh"
     vpk="$VITA3K_VIRTUAL_WORK/runtime/terraria-runtime.vpk"
     log="$VITA3K_VIRTUAL_WORK/vita3k-virtual.log"
-    expected='PASS managed FNA3D to SceGxm: 8 frames'
+    expected='PASS managed FNA3D indexed draws to SceGxm: 8 frames'
     capture_name=vita3k-mono.png
 fi
 
@@ -81,7 +81,9 @@ expected = {
     (0.57, 0.61): (240, 240, 0),
 }
 if sys.argv[2] == 'vita3k-mono.png':
-    expected = {(x, y): (64, 128, 191) for x, y in expected}
+    expected = {(x, y): (64, 128, 191) if x < 0.25 else (240, 0, 0) if x < 0.5 else (0, 240, 0)
+                for x, y in expected}
+    expected[(0.33, 0.81)] = (240, 240, 0)
 for (x, y), color in expected.items():
     i = (int(y * height) * width + int(x * width)) * 3
     sample = tuple(pixels[i:i + 3])

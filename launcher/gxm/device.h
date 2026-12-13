@@ -8,6 +8,7 @@ enum { GXM_SCREEN_WIDTH = 960, GXM_SCREEN_HEIGHT = 544 };
 
 typedef struct GxmDevice GxmDevice;
 typedef struct GxmTexture GxmTexture;
+typedef struct GxmBuffer GxmBuffer;
 
 typedef enum {
     GXM_BLEND_OPAQUE,
@@ -35,5 +36,12 @@ int gxm_draw(GxmDevice *device, const GxmTexture *texture, const GxmSprite *spri
              unsigned count, GxmBlend blend);
 int gxm_end(GxmDevice *device);
 int gxm_present(GxmDevice *device);
+void gxm_wait_idle(GxmDevice *device);
+int gxm_buffer_create(GxmBuffer **buffer, unsigned size);
+void gxm_buffer_destroy(GxmBuffer *buffer);
+void *gxm_buffer_data(GxmBuffer *buffer);
+int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
+                            GxmBuffer *vertices, unsigned vertex_offset,
+                            GxmBuffer *indices, unsigned index_offset, unsigned count);
 
 #endif

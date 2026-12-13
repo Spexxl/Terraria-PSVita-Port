@@ -19,12 +19,18 @@ of native GXP programs, binds vertex attributes by name, and uploads constants
 to the vertex and fragment stages. The probe exercises vertex transform and
 fragment clear-color constants. The native probe also exercises the FNA3D
 entry points for device creation, 2D texture upload, render target binding,
-clear and swap. Its sprite draws use a temporary native entry point while
-the FNA3D vertex and index buffer interfaces are being implemented.
+clear and swap. Its original sprite fixture still uses a native helper to
+cover render targets and alpha blending independently of the managed draw path.
 
 `make test-gxm-managed` uses the same isolated display and launches the Mono
 probe. It resolves `FNA3D` through the runtime's native library table, verifies
-eight successful clear/swap cycles and checks the color in the host capture.
+eight frames with indexed draws and checks the host capture. It uses packed
+`VertexPositionColorTexture` vertices and 16-bit indices. A frame draws with a
+buffer and updates it twice: first an overlapping update must preserve the
+submitted draw, then a disjoint write can reuse the current storage. The last
+frame also disposes both buffers before presenting their queued draws. The probe
+uses a single texture and a fixed sprite shader. Arbitrary vertex declarations,
+sampler states and XNA effect application are still pending.
 The GXM Mono build forces the probe entry point. A successful probe does not
 launch the game or require the PC game's assets. It keeps `vita3k-mono.png`
 and cleans the temporary runtime and assemblies.

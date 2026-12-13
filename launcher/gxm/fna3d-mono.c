@@ -5,7 +5,7 @@
 
 static void probe_report(void)
 {
-    sceClibPrintf("PASS managed FNA3D to SceGxm: 8 frames\n");
+    sceClibPrintf("PASS managed FNA3D indexed draws to SceGxm: 8 frames\n");
 }
 
 /* vita_native_register_library consumes a null-terminated array of name and
@@ -23,6 +23,16 @@ void vita_register_gxm_fna3d(void)
         {"FNA3D_SetRenderTargets", (void (*)(void))FNA3D_SetRenderTargets},
         {"FNA3D_Clear", (void (*)(void))FNA3D_Clear},
         {"FNA3D_SwapBuffers", (void (*)(void))FNA3D_SwapBuffers},
+        {"FNA3D_GenVertexBuffer", (void (*)(void))FNA3D_GenVertexBuffer},
+        {"FNA3D_GenIndexBuffer", (void (*)(void))FNA3D_GenIndexBuffer},
+        {"FNA3D_SetVertexBufferData", (void (*)(void))FNA3D_SetVertexBufferData},
+        {"FNA3D_SetIndexBufferData", (void (*)(void))FNA3D_SetIndexBufferData},
+        {"FNA3D_AddDisposeVertexBuffer", (void (*)(void))FNA3D_AddDisposeVertexBuffer},
+        {"FNA3D_AddDisposeIndexBuffer", (void (*)(void))FNA3D_AddDisposeIndexBuffer},
+        {"FNA3D_ApplyVertexBufferBindings", (void (*)(void))FNA3D_ApplyVertexBufferBindings},
+        {"FNA3D_VerifySampler", (void (*)(void))FNA3D_VerifySampler},
+        {"FNA3D_SupportsNoOverwrite", (void (*)(void))FNA3D_SupportsNoOverwrite},
+        {"FNA3D_DrawIndexedPrimitives", (void (*)(void))FNA3D_DrawIndexedPrimitives},
         {"gxm_fna_error", (void (*)(void))gxm_fna_error},
         {"gxm_probe_report", probe_report},
         {NULL, NULL},
