@@ -794,7 +794,8 @@ int gxm_end(GxmDevice *d)
 
 static int draw_packed(GxmDevice *d, const GxmTexture *t,
                        GxmBuffer *vertices, unsigned vertex_offset,
-                       const float *effect_color, const float *effect_transform, GxmBlend blend,
+                       const float *effect_color, const float *effect_transform,
+                       const GxmBlendDesc *blend,
                        SceGxmPrimitiveType primitive, const void *index_data, unsigned count)
 {
     if (!d->in_scene || (!effect_color && (!t || t == d->active_target))) return -EINVAL;
@@ -807,12 +808,12 @@ static int draw_packed(GxmDevice *d, const GxmTexture *t,
 #ifdef TERRARIA_GXM_XNA_EFFECT
     if (effect_color) {
         const GxmUniform color = {d->effect_color, effect_color, 4};
-        rc = gxm_pipeline_bind(d->context, &d->effect, blend, &matrix, 1, &color, 1);
+        rc = gxm_pipeline_bind_desc(d->context, &d->effect, blend, &matrix, 1, &color, 1);
     } else
 #endif
     {
         if (effect_color) return -ENOTSUP;
-        rc = gxm_pipeline_bind(d->context, &d->packed, blend, &matrix, 1, NULL, 0);
+        rc = gxm_pipeline_bind_desc(d->context, &d->packed, blend, &matrix, 1, NULL, 0);
         if (rc >= 0) rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture);
     }
     if (rc < 0 || (rc = sceGxmSetVertexStream(d->context, 0, (uint8_t *)gxm_buffer_data(vertices) + vertex_offset)) < 0) return rc;
@@ -822,7 +823,8 @@ static int draw_packed(GxmDevice *d, const GxmTexture *t,
 int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
                             GxmBuffer *vertices, unsigned vertex_offset,
                             GxmBuffer *indices, unsigned index_offset, unsigned count,
-                            const float *effect_color, const float *effect_transform, GxmBlend blend)
+                            const float *effect_color, const float *effect_transform,
+                            const GxmBlendDesc *blend)
 {
     return draw_packed(device, texture, vertices, vertex_offset, effect_color, effect_transform,
                        blend, SCE_GXM_PRIMITIVE_TRIANGLES,
@@ -832,7 +834,8 @@ int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
 int gxm_draw_packed(GxmDevice *d, const GxmTexture *texture,
                     GxmBuffer *vertices, unsigned vertex_offset, int primitive,
                     unsigned first_vertex, unsigned primitive_count,
-                    const float *effect_color, const float *effect_transform, GxmBlend blend)
+                    const float *effect_color, const float *effect_transform,
+                    const GxmBlendDesc *blend)
 {
     /* FNA PrimitiveType: TriangleList, TriangleStrip, LineList, LineStrip, PointList. */
     SceGxmPrimitiveType type;

@@ -1,10 +1,14 @@
 #include "pipeline.h"
 
 #include <errno.h>
+#include <string.h>
 
 void gxm_pipeline_release(GxmPipeline *p)
 {
     if (!p->patcher) return;
+    for (unsigned i = 0; i < p->blend_cache_count; ++i) {
+        if (p->blend_cache[i].program) sceGxmShaderPatcherReleaseFragmentProgram(p->patcher, p->blend_cache[i].program);
+    }
     for (unsigned i = 0; i < GXM_BLEND_COUNT; ++i) {
         if (p->fragments[i]) sceGxmShaderPatcherReleaseFragmentProgram(p->patcher, p->fragments[i]);
     }
@@ -36,6 +40,7 @@ int gxm_pipeline_create(GxmPipeline *p, SceGxmShaderPatcher *patcher,
         .alphaSrc = SCE_GXM_BLEND_FACTOR_ONE, .alphaDst = SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
     };
     p->patcher = patcher;
+    p->vertex_program = vs;
     if ((rc = sceGxmShaderPatcherRegisterProgram(patcher, vs, &p->vertex_id)) < 0 ||
         (rc = sceGxmShaderPatcherRegisterProgram(patcher, fs, &p->fragment_id)) < 0 ||
         (rc = sceGxmShaderPatcherCreateVertexProgram(patcher, p->vertex_id, layout, attributes,
@@ -66,13 +71,13 @@ static int set_uniforms(void *buffer, const GxmUniform *uniforms, unsigned count
     return 0;
 }
 
-int gxm_pipeline_bind(SceGxmContext *context, const GxmPipeline *p, GxmBlend blend,
-                      const GxmUniform *vertex, unsigned vertex_count,
-                      const GxmUniform *fragment, unsigned fragment_count)
+static int bind_fragment(SceGxmContext *context, const GxmPipeline *p, SceGxmFragmentProgram *fragment_program,
+                         const GxmUniform *vertex, unsigned vertex_count,
+                         const GxmUniform *fragment, unsigned fragment_count)
 {
-    if ((unsigned)blend >= GXM_BLEND_COUNT || !p->vertex || !p->fragments[blend]) return -EINVAL;
+    if (!p->vertex || !fragment_program) return -EINVAL;
     sceGxmSetVertexProgram(context, p->vertex);
-    sceGxmSetFragmentProgram(context, p->fragments[blend]);
+    sceGxmSetFragmentProgram(context, fragment_program);
     void *buffer;
     int rc;
     if (vertex_count && ((rc = sceGxmReserveVertexDefaultUniformBuffer(context, &buffer)) < 0 ||
@@ -80,4 +85,60 @@ int gxm_pipeline_bind(SceGxmContext *context, const GxmPipeline *p, GxmBlend ble
     if (fragment_count && ((rc = sceGxmReserveFragmentDefaultUniformBuffer(context, &buffer)) < 0 ||
                            (rc = set_uniforms(buffer, fragment, fragment_count)) < 0)) return rc;
     return 0;
+}
+
+int gxm_pipeline_bind(SceGxmContext *context, const GxmPipeline *p, GxmBlend blend,
+                      const GxmUniform *vertex, unsigned vertex_count,
+                      const GxmUniform *fragment, unsigned fragment_count)
+{
+    if ((unsigned)blend >= GXM_BLEND_COUNT) return -EINVAL;
+    return bind_fragment(context, p, p->fragments[blend], vertex, vertex_count, fragment, fragment_count);
+}
+
+static bool blend_info_equal(const SceGxmBlendInfo *a, const SceGxmBlendInfo *b)
+{
+    return a->colorMask == b->colorMask && a->colorFunc == b->colorFunc && a->alphaFunc == b->alphaFunc &&
+           a->colorSrc == b->colorSrc && a->colorDst == b->colorDst &&
+           a->alphaSrc == b->alphaSrc && a->alphaDst == b->alphaDst;
+}
+
+int gxm_pipeline_bind_desc(SceGxmContext *context, GxmPipeline *p, const GxmBlendDesc *desc,
+                           const GxmUniform *vertex, unsigned vertex_count,
+                           const GxmUniform *fragment, unsigned fragment_count)
+{
+    if (!desc) return gxm_pipeline_bind(context, p, GXM_BLEND_OPAQUE, vertex, vertex_count, fragment, fragment_count);
+    SceGxmBlendInfo info = {
+        .colorMask = desc->color_mask,
+        .colorFunc = desc->color_func,
+        .alphaFunc = desc->alpha_func,
+        .colorSrc = desc->color_src,
+        .colorDst = desc->color_dst,
+        .alphaSrc = desc->alpha_src,
+        .alphaDst = desc->alpha_dst,
+    };
+    if (info.colorMask == SCE_GXM_COLOR_MASK_ALL &&
+        info.colorFunc == SCE_GXM_BLEND_FUNC_ADD && info.alphaFunc == SCE_GXM_BLEND_FUNC_ADD &&
+        info.colorSrc == SCE_GXM_BLEND_FACTOR_ONE && info.colorDst == SCE_GXM_BLEND_FACTOR_ZERO &&
+        info.alphaSrc == SCE_GXM_BLEND_FACTOR_ONE && info.alphaDst == SCE_GXM_BLEND_FACTOR_ZERO) {
+        return bind_fragment(context, p, p->fragments[GXM_BLEND_OPAQUE], vertex, vertex_count, fragment, fragment_count);
+    }
+    SceGxmFragmentProgram *program = NULL;
+    for (unsigned i = 0; i < p->blend_cache_count; ++i) {
+        if (blend_info_equal(&p->blend_cache[i].info, &info)) {
+            program = p->blend_cache[i].program;
+            break;
+        }
+    }
+    if (!program) {
+        if (p->blend_cache_count >= GXM_BLEND_CACHE_SIZE) return -ENOMEM;
+        int rc = sceGxmShaderPatcherCreateFragmentProgram(p->patcher, p->fragment_id,
+                                                          SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4,
+                                                          SCE_GXM_MULTISAMPLE_NONE, &info,
+                                                          p->vertex_program, &program);
+        if (rc < 0) return rc;
+        p->blend_cache[p->blend_cache_count].info = info;
+        p->blend_cache[p->blend_cache_count].program = program;
+        ++p->blend_cache_count;
+    }
+    return bind_fragment(context, p, program, vertex, vertex_count, fragment, fragment_count);
 }

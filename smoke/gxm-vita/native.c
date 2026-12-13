@@ -67,7 +67,7 @@ int main(void)
         if (width != GXM_SCREEN_WIDTH || height != GXM_SCREEN_HEIGHT ||
             FNA3D_GetBackbufferSurfaceFormat(device) != FNA3D_COLOR ||
             FNA3D_GetBackbufferDepthFormat(device) != 1 ||
-            FNA3D_GetBackbufferMultiSampleCount(device) != 0 || slots != 1 || vertex_slots != 0 ||
+            FNA3D_GetBackbufferMultiSampleCount(device) != 0 || slots != 16 || vertex_slots != 0 ||
             FNA3D_GetMaxMultiSampleCount(device, FNA3D_COLOR, 4) != 0) goto done;
     }
     step = "allocate textures";

@@ -36,6 +36,13 @@ typedef enum {
 } GxmBlend;
 
 typedef struct {
+    uint8_t color_mask;
+    uint8_t color_func, alpha_func;
+    uint8_t color_src, color_dst;
+    uint8_t alpha_src, alpha_dst;
+} GxmBlendDesc;
+
+typedef struct {
     float x, y, width, height;
     float u0, v0, u1, v1;
     float r, g, b, a;
@@ -75,10 +82,12 @@ void *gxm_buffer_data(GxmBuffer *buffer);
 int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
                             GxmBuffer *vertices, unsigned vertex_offset,
                             GxmBuffer *indices, unsigned index_offset, unsigned count,
-                            const float *effect_color, const float *effect_transform, GxmBlend blend);
+                            const float *effect_color, const float *effect_transform,
+                            const GxmBlendDesc *blend);
 int gxm_draw_packed(GxmDevice *device, const GxmTexture *texture,
                     GxmBuffer *vertices, unsigned vertex_offset, int primitive,
                     unsigned first_vertex, unsigned primitive_count,
-                    const float *effect_color, const float *effect_transform, GxmBlend blend);
+                    const float *effect_color, const float *effect_transform,
+                    const GxmBlendDesc *blend);
 
 #endif

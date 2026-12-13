@@ -325,7 +325,7 @@ internal static unsafe class ManagedProbe
             FNA3D_GetMaxTextureSlots(device, out int maxTextures, out int maxVertexTextures);
             if (bbWidth != 960 || bbHeight != 544 || FNA3D_GetBackbufferSurfaceFormat(device) != 0 ||
                 FNA3D_GetBackbufferDepthFormat(device) != 1 || FNA3D_GetBackbufferMultiSampleCount(device) != 0 ||
-                maxTextures != 1 || maxVertexTextures != 0 || FNA3D_GetMaxMultiSampleCount(device, 0, 4) != 0)
+                maxTextures != 16 || maxVertexTextures != 0 || FNA3D_GetMaxMultiSampleCount(device, 0, 4) != 0)
                 throw new InvalidOperationException("Unexpected backbuffer or feature info from the GXM device");
             var blendFactor = new ByteColor { R = 128, G = 64, B = 32, A = 255 };
             FNA3D_SetBlendFactor(device, ref blendFactor);

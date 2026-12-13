@@ -1,6 +1,7 @@
 #include "fna3d.h"
 
 #include <errno.h>
+#include <psp2/gxm.h>
 #include <psp2/kernel/clib.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -67,8 +68,8 @@ struct FNA3D_Device {
     FNA3D_Buffer *buffers, *vertices;
     BufferStorage *retired;
     int32_t vertex_offset;
-    FNA3D_Texture *sampled;
-    GxmBlend blend;
+    FNA3D_Texture *sampled[16];
+    GxmBlendDesc blend;
     uint8_t blend_factor[4];
     int32_t multisample_mask;
     bool has_effect;
@@ -126,6 +127,12 @@ FNA3D_Device *FNA3D_CreateDevice(const FNA3D_PresentationParameters *p, uint8_t 
         d->frame = 1;
         d->multisample_mask = -1;
         d->backbuffer_depth_format = p->depth;
+        d->blend = (GxmBlendDesc){
+            .color_mask = SCE_GXM_COLOR_MASK_ALL,
+            .color_func = SCE_GXM_BLEND_FUNC_ADD, .alpha_func = SCE_GXM_BLEND_FUNC_ADD,
+            .color_src = SCE_GXM_BLEND_FACTOR_ONE, .color_dst = SCE_GXM_BLEND_FACTOR_ZERO,
+            .alpha_src = SCE_GXM_BLEND_FACTOR_ONE, .alpha_dst = SCE_GXM_BLEND_FACTOR_ZERO,
+        };
     }
     if (d && gxm_create(&d->graphics) < 0) {
         free(d);
@@ -218,7 +225,9 @@ void FNA3D_SetTextureData2D(FNA3D_Device *d, FNA3D_Texture *texture, int32_t x,
 void FNA3D_AddDisposeTexture(FNA3D_Device *d, FNA3D_Texture *texture)
 {
     if (!texture) return;
-    if (d->sampled == texture) d->sampled = NULL;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (d->sampled[i] == texture) d->sampled[i] = NULL;
+    }
     if (d->scene && gxm_end(d->graphics) == 0) d->scene = false;
     if (d->target == texture) d->target = NULL;
     gxm_destroy_texture(d->graphics, texture);
@@ -474,11 +483,11 @@ static bool valid_stencil_op(int32_t value) { return value >= 0 && value <= 7; }
 void FNA3D_VerifySampler(FNA3D_Device *d, int32_t slot, FNA3D_Texture *texture, const FNA3D_SamplerState *sampler)
 {
     if (d->error) return;
-    if (slot != 0) {
+    if (slot < 0 || slot >= 16) {
         if (texture) FAIL_TO(-ENOTSUP);
         return;
     }
-    d->sampled = texture;
+    d->sampled[slot] = texture;
     if (!texture) return;
     static const FNA3D_SamplerState fallback = {0, 0, 0, 0, 0, 4, 0};
     const FNA3D_SamplerState *state = sampler ? sampler : &fallback;
@@ -607,7 +616,7 @@ void FNA3D_ResetBackbuffer(FNA3D_Device *d, const FNA3D_PresentationParameters *
 void FNA3D_GetMaxTextureSlots(FNA3D_Device *d, int32_t *textures, int32_t *vertex_textures)
 {
     (void)d;
-    if (textures) *textures = 1;
+    if (textures) *textures = 16;
     if (vertex_textures) *vertex_textures = 0;
 }
 
@@ -698,30 +707,65 @@ void FNA3D_AddDisposeRenderbuffer(FNA3D_Device *d, FNA3D_Renderbuffer *rb)
     free(rb);
 }
 
+static int translate_blend_func(int32_t fn)
+{
+    switch (fn) {
+    case 0: return SCE_GXM_BLEND_FUNC_ADD;
+    case 1: return SCE_GXM_BLEND_FUNC_SUBTRACT;
+    case 2: return SCE_GXM_BLEND_FUNC_REVERSE_SUBTRACT;
+    case 3: return SCE_GXM_BLEND_FUNC_MAX;
+    case 4: return SCE_GXM_BLEND_FUNC_MIN;
+    default: return -1;
+    }
+}
+
+static int translate_blend_factor(int32_t factor)
+{
+    switch (factor) {
+    case 0: return SCE_GXM_BLEND_FACTOR_ONE;
+    case 1: return SCE_GXM_BLEND_FACTOR_ZERO;
+    case 2: return SCE_GXM_BLEND_FACTOR_SRC_COLOR;
+    case 3: return SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    case 4: return SCE_GXM_BLEND_FACTOR_SRC_ALPHA;
+    case 5: return SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    case 6: return SCE_GXM_BLEND_FACTOR_DST_COLOR;
+    case 7: return SCE_GXM_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+    case 8: return SCE_GXM_BLEND_FACTOR_DST_ALPHA;
+    case 9: return SCE_GXM_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+    case 12: return SCE_GXM_BLEND_FACTOR_SRC_ALPHA_SATURATE;
+    default: return -1;
+    }
+}
+
 void FNA3D_SetBlendState(FNA3D_Device *d, const FNA3D_BlendState *s)
 {
-    enum { ONE = 0, ZERO = 1, SOURCE_ALPHA = 4, INVERSE_SOURCE_ALPHA = 5, ADD = 0, ALL_CHANNELS = 15 };
     if (d->error) return;
-    if (!s || s->write_mask[0] != ALL_CHANNELS || s->color_function != ADD || s->alpha_function != ADD ||
-        s->color_source != s->alpha_source || s->color_dest != s->alpha_dest) {
-        if (s) {
-            sceClibPrintf("GXM SetBlendState unsupported csrc=%d cdst=%d cfn=%d asrc=%d adst=%d afn=%d mask=%d\n",
-                          s->color_source, s->color_dest, s->color_function,
-                          s->alpha_source, s->alpha_dest, s->alpha_function, s->write_mask[0]);
-        }
-        FAIL_TO(-ENOTSUP);
-        return;
-    }
-    if (s->color_source == ONE && s->color_dest == ZERO) d->blend = GXM_BLEND_OPAQUE;
-    else if (s->color_source == ONE && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_PREMULTIPLIED;
-    else if (s->color_source == SOURCE_ALPHA && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_NONPREMULTIPLIED;
-    else if (s->color_source == SOURCE_ALPHA && s->color_dest == ONE) d->blend = GXM_BLEND_ADDITIVE;
-    else {
-        sceClibPrintf("GXM SetBlendState rejected csrc=%d cdst=%d cfn=%d asrc=%d adst=%d afn=%d mask=%d\n",
+    if (!s) { FAIL_TO(-EINVAL); return; }
+    int cfn = translate_blend_func(s->color_function);
+    int afn = translate_blend_func(s->alpha_function);
+    int csrc = translate_blend_factor(s->color_source);
+    int cdst = translate_blend_factor(s->color_dest);
+    int asrc = translate_blend_factor(s->alpha_source);
+    int adst = translate_blend_factor(s->alpha_dest);
+    if (cfn < 0 || afn < 0 || csrc < 0 || cdst < 0 || asrc < 0 || adst < 0 ||
+        (s->write_mask[0] & ~15) != 0) {
+        sceClibPrintf("GXM SetBlendState unsupported csrc=%d cdst=%d cfn=%d asrc=%d adst=%d afn=%d mask=%d\n",
                       s->color_source, s->color_dest, s->color_function,
                       s->alpha_source, s->alpha_dest, s->alpha_function, s->write_mask[0]);
         FAIL_TO(-ENOTSUP);
+        return;
     }
+    uint8_t mask = 0;
+    if (s->write_mask[0] & 1) mask |= SCE_GXM_COLOR_MASK_R;
+    if (s->write_mask[0] & 2) mask |= SCE_GXM_COLOR_MASK_G;
+    if (s->write_mask[0] & 4) mask |= SCE_GXM_COLOR_MASK_B;
+    if (s->write_mask[0] & 8) mask |= SCE_GXM_COLOR_MASK_A;
+    d->blend = (GxmBlendDesc){
+        .color_mask = mask,
+        .color_func = (uint8_t)cfn, .alpha_func = (uint8_t)afn,
+        .color_src = (uint8_t)csrc, .color_dst = (uint8_t)cdst,
+        .alpha_src = (uint8_t)asrc, .alpha_dst = (uint8_t)adst,
+    };
 }
 
 uint8_t FNA3D_SupportsNoOverwrite(FNA3D_Device *d) { (void)d; return 1; }
@@ -749,10 +793,10 @@ void FNA3D_DrawIndexedPrimitives(FNA3D_Device *d, int32_t primitive, int32_t bas
     if (!begin(d)) return;
     BufferStorage *vertex = d->vertices->storage;
     BufferStorage *index = indices->storage;
-    FAIL_TO(d->error = gxm_draw_packed_indexed(d->graphics, d->sampled, vertex->gpu, offset * 24,
+    FAIL_TO(d->error = gxm_draw_packed_indexed(d->graphics, d->sampled[0], vertex->gpu, offset * 24,
                                        index->gpu, (unsigned)start_index * 2, (unsigned)triangles * 3,
                                        d->has_effect ? d->effect_color : NULL,
-                                       d->has_transform ? d->effect_transform : NULL, d->blend));
+                                       d->has_transform ? d->effect_transform : NULL, &d->blend));
     if (!d->error) {
         mark_read(vertex, d->frame, (offset + first_vertex) * 24, (offset + first_vertex + vertices) * 24);
         mark_read(index, d->frame, (unsigned)start_index * 2, ((unsigned)start_index + (unsigned)triangles * 3) * 2);
@@ -782,10 +826,10 @@ void FNA3D_DrawPrimitives(FNA3D_Device *d, int32_t primitive, int32_t vertex_sta
     }
     if (!begin(d)) return;
     BufferStorage *vertex = d->vertices->storage;
-    FAIL_TO(d->error = gxm_draw_packed(d->graphics, d->sampled, vertex->gpu, (unsigned)(offset * 24),
+    FAIL_TO(d->error = gxm_draw_packed(d->graphics, d->sampled[0], vertex->gpu, (unsigned)(offset * 24),
                                primitive, (unsigned)offset, (unsigned)primitives,
                                d->has_effect ? d->effect_color : NULL,
-                               d->has_transform ? d->effect_transform : NULL, d->blend));
+                               d->has_transform ? d->effect_transform : NULL, &d->blend));
     if (!d->error) mark_read(vertex, d->frame, (unsigned)(offset * 24), (unsigned)((offset + needed) * 24));
 }
 
