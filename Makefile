@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: smoke-gxm-native test-gxm-native clean-gxm
+.PHONY: smoke-gxm-native test-gxm-native test-gxm-managed clean-gxm
 .PHONY: help setup check smoke smoke-gxm fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed runtime-vpk vita3k-game vita3k-mono-probe clean
 
 help:
@@ -14,6 +14,7 @@ help:
 	  '  make smoke-gxm         build the GXM renderer probe without OpenGL' \
 	  '  make smoke-gxm-native  build the direct SceGxm test VPK' \
 	  '  make test-gxm-native   verify direct SceGxm on a private Vita3K display' \
+	  '  make test-gxm-managed  verify Mono FNA3D calls reach SceGxm in Vita3K' \
 	  '  make clean-gxm         remove GXM builds and test captures' \
 	  '  make builder-help      show the Phase 1 builder options' \
 	  '  make extract           extract embedded DLLs/resources from Terraria.exe' \
@@ -58,6 +59,9 @@ smoke-gxm-native:
 
 test-gxm-native: smoke-gxm-native
 	bash smoke/gxm-vita/test-native.sh
+
+test-gxm-managed:
+	bash smoke/gxm-vita/test-native.sh --managed
 
 builder-help:
 	@source tools/env.sh && dotnet run --project builder -c Release -- --help

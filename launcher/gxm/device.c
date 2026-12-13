@@ -283,6 +283,21 @@ void gxm_destroy_texture(GxmDevice *d, GxmTexture *texture)
     free(texture);
 }
 
+int gxm_upload_texture(GxmDevice *d, GxmTexture *t, unsigned x, unsigned y,
+                       unsigned width, unsigned height, const void *rgba, unsigned length)
+{
+    if (!t || !rgba || d->in_scene || x > t->width || width > t->width - x ||
+        y > t->height || height > t->height - y || length < width * height * 4) return -EINVAL;
+    sceGxmFinish(d->context);
+    unsigned stride = (t->width + 7) & ~7u;
+    uint8_t *dest = t->pixels.data;
+    const uint8_t *source = rgba;
+    for (unsigned row = 0; row < height; ++row) {
+        memcpy(dest + ((y + row) * stride + x) * 4, source + row * width * 4, width * 4);
+    }
+    return 0;
+}
+
 int gxm_begin(GxmDevice *d, GxmTexture *target)
 {
     if (d->in_scene || d->screen_ready || (target && !target->target)) return -EINVAL;

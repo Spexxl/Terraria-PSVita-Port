@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="$ROOT/work/gxm-native"
+mkdir -p "$OUT"
 export VITA3K_VIRTUAL_WORK
 VITA3K_VIRTUAL_WORK=$(mktemp -d "$OUT/test.XXXXXXXX")
 export VITA3K_RENDERER=Vulkan
@@ -30,17 +31,36 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-bash "$runner" run --frontend sdl -l 2 "$OUT/gxm-native.vpk"
+vpk="$OUT/gxm-native.vpk"
+expected='PASS FNA3D to SceGxm: 8 frames with texture upload, clear, target and swap'
+capture_name=vita3k.png
+if [[ "${1:-}" == --managed ]]; then
+    source "$ROOT/tools/env.sh"
+    data="$VITA3K_VIRTUAL_WORK/vita3k-data/Vita3K/Vita3K/ux0/data/Terraria"
+    mkdir -p "$data/managed" "$data/mono/4.5"
+    cp "$MONO_BCL/mscorlib.dll" "$data/mono/4.5/"
+    csc="$(dirname "$(readlink -f "$(command -v dotnet)")")/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll"
+    dotnet "$csc" -nologo -noconfig -nostdlib -r:"$MONO_BCL/mscorlib.dll" \
+        -out:"$data/managed/BootProbe.exe" "$ROOT/smoke/gxm-vita/ManagedProbe.cs"
+    RUNTIME_GXM_PROBE=1 RUNTIME_KUBRIDGE=0 RUNTIME_MIXED_AOT=0 \
+        RUNTIME_OUTPUT="$VITA3K_VIRTUAL_WORK/runtime" bash "$ROOT/tools/build-runtime.sh"
+    vpk="$VITA3K_VIRTUAL_WORK/runtime/terraria-runtime.vpk"
+    log="$VITA3K_VIRTUAL_WORK/vita3k-virtual.log"
+    expected='PASS managed FNA3D to SceGxm: 8 frames'
+    capture_name=vita3k-mono.png
+fi
+
+bash "$runner" run --frontend sdl -l 2 "$vpk"
 for (( attempt=0; attempt<100; ++attempt )); do
-    [[ ! -s "$log" ]] || break
+    if rg -qF "$expected" "$log" 2>/dev/null; then break; fi
     sleep 0.2
 done
-rg -qx 'PASS native SceGxm: 8 frames with indexed sprite batches, alpha and a render target' "$log"
+rg -qF "$expected" "$log"
 
 # Let the final buffer reach the display before reading the host window.
 sleep 0.5
 bash "$runner" screenshot "$capture"
-python3 - "$capture" <<'PY'
+python3 - "$capture" "$capture_name" <<'PY'
 import shutil
 import subprocess
 import sys
@@ -60,6 +80,8 @@ expected = {
     (0.33, 0.61): (0, 0, 200),
     (0.57, 0.61): (240, 240, 0),
 }
+if sys.argv[2] == 'vita3k-mono.png':
+    expected = {(x, y): (64, 128, 191) for x, y in expected}
 for (x, y), color in expected.items():
     i = (int(y * height) * width + int(x * width)) * 3
     sample = tuple(pixels[i:i + 3])
@@ -67,4 +89,4 @@ for (x, y), color in expected.items():
         raise SystemExit(f'pixel at ({x}, {y}): expected {color}, got {sample}')
 print(f'Vita3K: {len(expected)} pixels matched the GXM output')
 PY
-mv -- "$capture" "$OUT/vita3k.png"
+mv -- "$capture" "$OUT/$capture_name"

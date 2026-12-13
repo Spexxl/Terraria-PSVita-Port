@@ -19,6 +19,10 @@
 #ifndef TERRARIA_HEAP_MIB
 #define TERRARIA_HEAP_MIB 304
 #endif
+
+#ifdef TERRARIA_GXM_PROBE
+void vita_register_gxm_fna3d(void);
+#endif
 unsigned int _newlib_heap_size_user = TERRARIA_HEAP_MIB * 1024 * 1024;
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 static SceUID log_fd = -1;
@@ -85,6 +89,7 @@ SceUID __wrap_sceKernelAllocMemBlockForVM(const char *name, SceSize size)
     if (result < 0) record_mem_failure(name, size, 0, result);
     return result;
 }
+#ifndef TERRARIA_GXM_PROBE
 static int launch_probe(void)
 {
     FILE *selection = fopen(DATA "/launch.txt", "r");
@@ -95,6 +100,7 @@ static int launch_probe(void)
     target[strcspn(target, "\r\n")] = '\0';
     return strcmp(target, "BootProbe.exe") == 0;
 }
+#endif
 
 #ifdef TERRARIA_GRAPHICS
 SDL_Window *__real_SDL_CreateWindow(const char *, int, int, SDL_WindowFlags);
@@ -387,6 +393,9 @@ int main(void)
     mono_install_unhandled_exception_hook(unhandled, NULL);
     mono_threads_set_default_stacksize(2 * 1024 * 1024);
     vita_native_install();
+#ifdef TERRARIA_GXM_PROBE
+    vita_register_gxm_fna3d();
+#endif
 #ifdef TERRARIA_GRAPHICS
     trace_graphics = access(DATA "/trace-graphics", F_OK) == 0;
     profile_memory = access(DATA "/profile-frames", F_OK) == 0;
@@ -414,7 +423,11 @@ int main(void)
         return 1;
     }
 #endif
+#ifdef TERRARIA_GXM_PROBE
+    int probe = 1;
+#else
     int probe = launch_probe();
+#endif
     mono_jit_set_aot_mode(probe ? MONO_AOT_MODE_INTERP_ONLY : MONO_AOT_MODE_NORMAL);
     output(probe ? "Terraria Vita: initializing Mono interpreter\n"
                  : "Terraria Vita: initializing Mono JIT\n");

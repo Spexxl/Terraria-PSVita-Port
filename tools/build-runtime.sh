@@ -3,7 +3,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tools/env.sh"
 TC="$ROOT/external/stardew-toolchain/toolchain"
-OUT="${RUNTIME_OUTPUT:-$ROOT/work/runtime}"
+DEFAULT_OUT="$ROOT/work/runtime"
+if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then DEFAULT_OUT="$ROOT/work/gxm-native/runtime"; fi
+OUT="${RUNTIME_OUTPUT:-$DEFAULT_OUT}"
 mkdir -p "$OUT"
 KUBRIDGE_FLAGS=()
 KUBRIDGE_LIBS=()
@@ -21,7 +23,17 @@ if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
     KUBRIDGE_LIBS=("$stub_dir/libkubridge_stub.a")
 fi
 GRAPHICS=()
-if [ "${RUNTIME_GRAPHICS:-1}" = 1 ]; then
+VPK_ARGS=()
+TITLE_ID=TRRA00002
+if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then
+    TITLE_ID=TRRA00005
+    GXM_GENERATED=$(mktemp -d "$OUT/gxm.XXXXXXXX")
+    trap 'rm -rf -- "$GXM_GENERATED"' EXIT
+    bash "$ROOT/tools/extract-gxm-shaders.sh" > "$GXM_GENERATED/shaders.c"
+    GRAPHICS=(-DTERRARIA_GXM_PROBE "$ROOT/launcher/gxm/device.c" "$ROOT/launcher/gxm/pipeline.c"
+        "$ROOT/launcher/gxm/fna3d.c" "$ROOT/launcher/gxm/fna3d-mono.c" "$GXM_GENERATED/shaders.c")
+    VPK_ARGS=(-a "$ROOT/smoke/gxm-vita/SDL-SHADERS-LICENSE.txt=SDL-SHADERS-LICENSE.txt")
+elif [ "${RUNTIME_GRAPHICS:-1}" = 1 ]; then
     if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
         GRAPHICS+=(-Wl,--wrap=gpu_alloc_mapped_aligned_for_gpu)
     fi
@@ -81,11 +93,18 @@ arm-vita-eabi-gcc -O2 -g -Wall -Wextra -Wl,-q -Wl,-Map,"$OUT/launcher.map" \
 if [ "${RUNTIME_MIXED_AOT:-0}" = 1 ]; then
     python3 "$ROOT/tools/verify-arm-aot-branches.py" "$OUT/launcher.elf"
 fi
+if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then
+    symbols=$(arm-vita-eabi-nm "$OUT/launcher.elf")
+    if ! rg -q ' [Tt] sceGxmDraw$' <<< "$symbols" || rg -q ' [Tt] (vgl[A-Z]|gl[A-Z]|egl[A-Z])' <<< "$symbols"; then
+        echo 'ERROR: expected SceGxm and no OpenGL implementation in the Mono probe' >&2
+        exit 1
+    fi
+fi
 vita-elf-create "$OUT/launcher.elf" "$OUT/launcher.velf"
 vita-make-fself -c "$OUT/launcher.velf" "$OUT/eboot.bin"
-vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID=TRRA00002 -s APP_VER=00.02 \
+vita-mksfoex -d ATTRIBUTE2=12 -s TITLE_ID="$TITLE_ID" -s APP_VER=00.02 \
     "Terraria Vita Runtime" "$OUT/param.sfo"
 python3 "$ROOT/smoke/hello-vita/make-icon.py" "$OUT/icon0.png"
 vita-pack-vpk -s "$OUT/param.sfo" -b "$OUT/eboot.bin" \
-    -a "$OUT/icon0.png=sce_sys/icon0.png" "$OUT/terraria-runtime.vpk"
+    -a "$OUT/icon0.png=sce_sys/icon0.png" "${VPK_ARGS[@]}" "$OUT/terraria-runtime.vpk"
 echo "Runtime VPK: $OUT/terraria-runtime.vpk"

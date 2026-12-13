@@ -17,7 +17,19 @@ those outputs and the original SDL probe build after testing.
 The native device lives in `launcher/gxm/`. The pipeline code registers pairs
 of native GXP programs, binds vertex attributes by name, and uploads constants
 to the vertex and fragment stages. The probe exercises vertex transform and
-fragment clear-color constants. The device currently supports RGBA8
+fragment clear-color constants. The native probe also exercises the FNA3D
+entry points for device creation, 2D texture upload, render target binding,
+clear and swap. Its sprite draws use a temporary native entry point while
+the FNA3D vertex and index buffer interfaces are being implemented.
+
+`make test-gxm-managed` uses the same isolated display and launches the Mono
+probe. It resolves `FNA3D` through the runtime's native library table, verifies
+eight successful clear/swap cycles and checks the color in the host capture.
+The GXM Mono build forces the probe entry point. A successful probe does not
+launch the game or require the PC game's assets. It keeps `vita3k-mono.png`
+and cleans the temporary runtime and assemblies.
+
+The device currently supports RGBA8
 textures, one offscreen color target per scene, and opaque, straight-alpha or premultiplied-alpha
 sprite batches. It synchronizes the GPU before reusing its bounded vertex
 arena, so the probe is not a performance benchmark. The game runtime still

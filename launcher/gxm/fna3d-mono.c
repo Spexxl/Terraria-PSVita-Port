@@ -1,0 +1,31 @@
+#include "fna3d.h"
+#include "../mono-api.h"
+#include <psp2/kernel/clib.h>
+#include <stddef.h>
+
+static void probe_report(void)
+{
+    sceClibPrintf("PASS managed FNA3D to SceGxm: 8 frames\n");
+}
+
+/* vita_native_register_library consumes a null-terminated array of name and
+ * address pairs, as used by the reference runtime's FNA3D table. */
+void vita_register_gxm_fna3d(void)
+{
+    static const struct { const char *name; void (*fn)(void); } exports[] = {
+        {"FNA3D_PrepareWindowAttributes", (void (*)(void))FNA3D_PrepareWindowAttributes},
+        {"FNA3D_GetDrawableSize", (void (*)(void))FNA3D_GetDrawableSize},
+        {"FNA3D_CreateDevice", (void (*)(void))FNA3D_CreateDevice},
+        {"FNA3D_DestroyDevice", (void (*)(void))FNA3D_DestroyDevice},
+        {"FNA3D_CreateTexture2D", (void (*)(void))FNA3D_CreateTexture2D},
+        {"FNA3D_SetTextureData2D", (void (*)(void))FNA3D_SetTextureData2D},
+        {"FNA3D_AddDisposeTexture", (void (*)(void))FNA3D_AddDisposeTexture},
+        {"FNA3D_SetRenderTargets", (void (*)(void))FNA3D_SetRenderTargets},
+        {"FNA3D_Clear", (void (*)(void))FNA3D_Clear},
+        {"FNA3D_SwapBuffers", (void (*)(void))FNA3D_SwapBuffers},
+        {"gxm_fna_error", (void (*)(void))gxm_fna_error},
+        {"gxm_probe_report", probe_report},
+        {NULL, NULL},
+    };
+    vita_native_register_library("FNA3D", exports);
+}

@@ -1,4 +1,4 @@
-#include "device.h"
+#include "fna3d.h"
 
 #include <psp2/ctrl.h>
 #include <psp2/io/fcntl.h>
@@ -19,8 +19,8 @@ static void write_log(const char *text)
 
 int main(void)
 {
-    GxmDevice *device = NULL;
-    GxmTexture *white = NULL, *sprite = NULL, *premultiplied = NULL, *target = NULL;
+    FNA3D_Device *device = NULL;
+    FNA3D_Texture *white = NULL, *sprite = NULL, *premultiplied = NULL, *target = NULL;
     const uint8_t white_pixel[] = {255, 255, 255, 255};
     const uint8_t pixels[] = {0, 240, 0, 128, 240, 0, 0, 255, 0, 0, 0, 0, 240, 240, 0, 255};
     const uint8_t premultiplied_pixel[] = {0, 120, 0, 128};
@@ -33,32 +33,42 @@ int main(void)
         {224, 144, 256, 256, 0, 0, 0.5f, 1, 1, 1, 1, 1},
         {480, 144, 256, 256, 0.5f, 0, 1, 1, 1, 1, 1, 1},
     };
-    int rc;
+    int rc = -1;
     const char *step = "create context";
-    if ((rc = gxm_create(&device)) < 0) goto done;
+    FNA3D_PresentationParameters parameters = {.width = GXM_SCREEN_WIDTH, .height = GXM_SCREEN_HEIGHT};
+    device = FNA3D_CreateDevice(&parameters, 0);
+    if (!device) goto done;
     step = "allocate textures";
-    if ((rc = gxm_create_texture(&white, 1, 1, white_pixel, false)) < 0 ||
-        (rc = gxm_create_texture(&sprite, 2, 2, pixels, false)) < 0 ||
-        (rc = gxm_create_texture(&premultiplied, 1, 1, premultiplied_pixel, false)) < 0 ||
-        (rc = gxm_create_texture(&target, 256, 128, NULL, true)) < 0) goto done;
+    white = FNA3D_CreateTexture2D(device, FNA3D_COLOR, 1, 1, 1, 0);
+    sprite = FNA3D_CreateTexture2D(device, FNA3D_COLOR, 2, 2, 1, 0);
+    premultiplied = FNA3D_CreateTexture2D(device, FNA3D_COLOR, 1, 1, 1, 0);
+    target = FNA3D_CreateTexture2D(device, FNA3D_COLOR, 256, 128, 1, 1);
+    if ((rc = gxm_fna_error(device)) < 0) goto done;
+    step = "upload textures";
+    FNA3D_SetTextureData2D(device, white, 0, 0, 1, 1, 0, white_pixel, sizeof(white_pixel));
+    FNA3D_SetTextureData2D(device, sprite, 0, 0, 2, 2, 0, pixels, sizeof(pixels));
+    FNA3D_SetTextureData2D(device, premultiplied, 0, 0, 1, 1, 0, premultiplied_pixel, sizeof(premultiplied_pixel));
+    if ((rc = gxm_fna_error(device)) < 0) goto done;
 
+    const FNA3D_RenderTargetBinding binding = {.width = 256, .height = 128, .levels = 1, .texture = target};
     for (unsigned frame = 0; frame < 8; ++frame) {
         step = "offscreen scene";
-        if ((rc = gxm_begin(device, target)) < 0 ||
-            (rc = gxm_clear_color(device, blue)) < 0 ||
-            (rc = gxm_draw(device, sprite, &fill, 1, GXM_BLEND_STRAIGHT)) < 0 ||
-            (rc = gxm_draw(device, white, &restore_blue, 1, GXM_BLEND_OPAQUE)) < 0 ||
-            (rc = gxm_draw(device, premultiplied, &premultiplied_quad, 1, GXM_BLEND_PREMULTIPLIED)) < 0 ||
-            (rc = gxm_end(device)) < 0) goto done;
+        FNA3D_SetRenderTargets(device, &binding, 1, NULL, FNA3D_DEPTH_NONE, 0);
+        FNA3D_Clear(device, FNA3D_CLEAR_TARGET, blue, 0, 0);
+        gxm_fna_draw_sprites(device, sprite, &fill, 1, GXM_BLEND_STRAIGHT);
+        gxm_fna_draw_sprites(device, white, &restore_blue, 1, GXM_BLEND_OPAQUE);
+        gxm_fna_draw_sprites(device, premultiplied, &premultiplied_quad, 1, GXM_BLEND_PREMULTIPLIED);
+        if ((rc = gxm_fna_error(device)) < 0) goto done;
         step = "display scene";
-        if ((rc = gxm_begin(device, NULL)) < 0 ||
-            (rc = gxm_clear_color(device, backdrop)) < 0 ||
-            (rc = gxm_draw(device, target, tiles, 2, GXM_BLEND_OPAQUE)) < 0 ||
-            (rc = gxm_end(device)) < 0) goto done;
+        FNA3D_SetRenderTargets(device, NULL, 0, NULL, FNA3D_DEPTH_NONE, 0);
+        FNA3D_Clear(device, FNA3D_CLEAR_TARGET, backdrop, 0, 0);
+        gxm_fna_draw_sprites(device, target, tiles, 2, GXM_BLEND_OPAQUE);
+        if ((rc = gxm_fna_error(device)) < 0) goto done;
         step = "present";
-        if ((rc = gxm_present(device)) < 0) goto done;
+        FNA3D_SwapBuffers(device, NULL, NULL, NULL);
+        if ((rc = gxm_fna_error(device)) < 0) goto done;
     }
-    write_log("PASS native SceGxm: 8 frames with indexed sprite batches, alpha and a render target\n");
+    write_log("PASS FNA3D to SceGxm: 8 frames with texture upload, clear, target and swap\n");
 
     for (;;) {
         SceCtrlData pad;
@@ -72,10 +82,10 @@ done:
         snprintf(error, sizeof(error), "FAIL %s: %#x\n", step, (unsigned)rc);
         write_log(error);
     }
-    gxm_destroy_texture(device, target);
-    gxm_destroy_texture(device, premultiplied);
-    gxm_destroy_texture(device, sprite);
-    gxm_destroy_texture(device, white);
-    gxm_destroy(device);
+    FNA3D_AddDisposeTexture(device, target);
+    FNA3D_AddDisposeTexture(device, premultiplied);
+    FNA3D_AddDisposeTexture(device, sprite);
+    FNA3D_AddDisposeTexture(device, white);
+    FNA3D_DestroyDevice(device);
     return rc < 0;
 }
