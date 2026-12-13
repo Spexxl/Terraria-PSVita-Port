@@ -1,7 +1,8 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check smoke fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed runtime-vpk vita3k-game vita3k-mono-probe clean
+.PHONY: smoke-gxm-native test-gxm-native clean-gxm
+.PHONY: help setup check smoke smoke-gxm fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed runtime-vpk vita3k-game vita3k-mono-probe clean
 
 help:
 	@printf '%s\n' \
@@ -10,6 +11,10 @@ help:
 	  '  make setup             install/verify .NET, ILSpy, VitaSDK and Vita3K' \
 	  '  make check             show the environment status' \
 	  '  make smoke             build the smoke-test VPK (smoke/hello-vita)' \
+	  '  make smoke-gxm         build the GXM renderer probe without OpenGL' \
+	  '  make smoke-gxm-native  build the direct SceGxm test VPK' \
+	  '  make test-gxm-native   verify direct SceGxm on a private Vita3K display' \
+	  '  make clean-gxm         remove GXM builds and test captures' \
 	  '  make builder-help      show the Phase 1 builder options' \
 	  '  make extract           extract embedded DLLs/resources from Terraria.exe' \
 	  '  make decompile         extract + decompile Terraria and ReLogic' \
@@ -44,6 +49,15 @@ check:
 
 smoke:
 	bash smoke/hello-vita/build.sh
+
+smoke-gxm:
+	bash smoke/gxm-vita/build.sh
+
+smoke-gxm-native:
+	bash smoke/gxm-vita/build-native.sh
+
+test-gxm-native: smoke-gxm-native
+	bash smoke/gxm-vita/test-native.sh
 
 builder-help:
 	@source tools/env.sh && dotnet run --project builder -c Release -- --help
@@ -111,5 +125,8 @@ vita3k-stop:
 vita3k-screenshot:
 	bash tools/vita3k-virtual.sh screenshot
 
-clean:
+clean-gxm:
+	rm -rf smoke/gxm-vita/build work/gxm-native
+
+clean: clean-gxm
 	rm -rf smoke/hello-vita/build work/build

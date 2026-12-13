@@ -1,0 +1,36 @@
+#ifndef PORT_GXM_DEVICE_H
+#define PORT_GXM_DEVICE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+enum { GXM_SCREEN_WIDTH = 960, GXM_SCREEN_HEIGHT = 544 };
+
+typedef struct GxmDevice GxmDevice;
+typedef struct GxmTexture GxmTexture;
+
+typedef enum {
+    GXM_BLEND_OPAQUE,
+    GXM_BLEND_STRAIGHT,
+    GXM_BLEND_PREMULTIPLIED,
+    GXM_BLEND_COUNT,
+} GxmBlend;
+
+typedef struct {
+    float x, y, width, height;
+    float u0, v0, u1, v1;
+    float r, g, b, a;
+} GxmSprite;
+
+int gxm_create(GxmDevice **device);
+void gxm_destroy(GxmDevice *device);
+int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height,
+                       const uint8_t *rgba, bool target);
+void gxm_destroy_texture(GxmDevice *device, GxmTexture *texture);
+int gxm_begin(GxmDevice *device, GxmTexture *target);
+int gxm_draw(GxmDevice *device, const GxmTexture *texture, const GxmSprite *sprites,
+             unsigned count, GxmBlend blend);
+int gxm_end(GxmDevice *device);
+int gxm_present(GxmDevice *device);
+
+#endif

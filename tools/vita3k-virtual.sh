@@ -24,11 +24,14 @@ elif [ -x "$ROOT/work/runtime/vita3k-current/AppDir/AppRun" ]; then
     VITA3K_APP="$ROOT/work/runtime/vita3k-current/AppDir/AppRun"
 fi
 
-RUNTIME="$ROOT/work/display-runtime"
+VIRTUAL_WORK="${VITA3K_VIRTUAL_WORK:-$ROOT/work}"
+RUNTIME="$VIRTUAL_WORK/display-runtime"
+VITA_DATA="$VIRTUAL_WORK/vita3k-data"
 MUTTER_LOG="$RUNTIME/mutter.log"
 MUTTER_PID_FILE="$RUNTIME/mutter.pid"
+MUTTER_XDG_FILE="$RUNTIME/mutter.xdg"
 VITA3K_PID_FILE="$RUNTIME/vita3k.pid"
-VITA3K_LOG="$ROOT/work/vita3k-virtual.log"
+VITA3K_LOG="$VIRTUAL_WORK/vita3k-virtual.log"
 SCREEN_ENV="$RUNTIME/display.env"
 MUTTER_XDG_RUNTIME=""
 XDO="$ROOT/tools/xdotool/usr/bin/xdotool"
@@ -55,7 +58,7 @@ have_host() { host sh -c "command -v $1 >/dev/null 2>&1"; }
 [ -x "$VITA3K_APP" ] || die "Vita3K is not installed. Run: make setup"
 [ -x "$XDO" ] || die "xdotool is not installed. Run: tools/install-virtual.sh"
 
-mkdir -p "$RUNTIME" "$ROOT/work"
+mkdir -p "$RUNTIME" "$VITA_DATA/Vita3K/Vita3K/ux0/data"
 chmod 700 "$RUNTIME"
 
 start_mutter() {
@@ -73,22 +76,23 @@ start_mutter() {
     mkdir -p "$RUNTIME"
     chmod 700 "$RUNTIME"
     rm -f "$MUTTER_PID_FILE" "$VITA3K_PID_FILE" "$SCREEN_ENV"
-    MUTTER_XDG_RUNTIME="$RUNTIME/xdg-$(date +%s)-$$"
-    mkdir -p "$MUTTER_XDG_RUNTIME"
-    chmod 700 "$MUTTER_XDG_RUNTIME"
+    # Wayland socket paths must fit in sockaddr_un, including the XDG prefix.
+    MUTTER_XDG_RUNTIME="$(host mktemp -d /tmp/vita3k-xdg.XXXXXXXX)"
+    printf '%s\n' "$MUTTER_XDG_RUNTIME" > "$MUTTER_XDG_FILE"
     : > "$MUTTER_LOG"
 
     log "Starting headless Mutter (1280x720)"
     host sh -c "cd '$ROOT' || exit; nohup setsid env XDG_RUNTIME_DIR='$MUTTER_XDG_RUNTIME' HOME='$HOME' dbus-run-session -- mutter --headless --wayland --virtual-monitor 1280x720 > '$MUTTER_LOG' 2>&1 & echo \$! > '$MUTTER_PID_FILE'"
 
+    local display_number="" auth=""
     for _ in $(seq 1 60); do
-        grep -q 'Using public X11 display' "$MUTTER_LOG" 2>/dev/null && break
+        display_number="$(sed -n 's/.*Using public X11 display \(:[0-9]*\).*/\1/p' "$MUTTER_LOG" | head -1)"
+        auth="$(host sh -c 'for file in "$1"/.mutter-Xwaylandauth.*; do
+            if [ -f "$file" ]; then printf "%s\n" "$file"; break; fi
+        done' sh "$MUTTER_XDG_RUNTIME")"
+        if [ -n "$display_number" ] && [ -n "$auth" ]; then break; fi
         sleep 0.2
     done
-
-    local display_number auth
-    display_number="$(grep -o 'Using public X11 display :[0-9]*' "$MUTTER_LOG" | head -1 | grep -o ':[0-9]*$' || true)"
-    auth="$(ls -t "$MUTTER_XDG_RUNTIME"/.mutter-Xwaylandauth.* 2>/dev/null | head -1 || true)"
     [ -n "$display_number" ] || die "Mutter did not create an X11 display (see $MUTTER_LOG)"
     [ -n "$auth" ] || die "Mutter did not create an Xauthority file (see $MUTTER_LOG)"
 
@@ -96,7 +100,14 @@ start_mutter() {
         "$display_number" "$auth" "$MUTTER_XDG_RUNTIME" > "$SCREEN_ENV"
     # shellcheck source=/dev/null
     source "$SCREEN_ENV"
-    log "Virtual X11 display: $DISPLAY_NUM"
+    for _ in $(seq 1 40); do
+        if xdo getdisplaygeometry >/dev/null 2>&1; then
+            log "Virtual X11 display: $DISPLAY_NUM"
+            return 0
+        fi
+        sleep 0.2
+    done
+    die "Cannot connect to virtual X11 display $DISPLAY_NUM (see $MUTTER_LOG)"
 }
 
 stop_vita3k() {
@@ -119,10 +130,12 @@ stop_mutter() {
         host sh -c "kill -TERM -$pid 2>/dev/null || kill -TERM $pid 2>/dev/null || true; sleep 1; kill -KILL -$pid 2>/dev/null || kill -KILL $pid 2>/dev/null || true"
         rm -f "$MUTTER_PID_FILE"
     fi
-    # Fallback for a leftover headless compositor from a previous run.
-    host sh -c "pkill -f '[m]utter --headless --wayland --virtual-monitor 1280x720' 2>/dev/null || true"
+    if [ -f "$MUTTER_XDG_FILE" ]; then
+        MUTTER_XDG_RUNTIME="$(cat "$MUTTER_XDG_FILE")"
+        rm -f "$MUTTER_XDG_FILE"
+    fi
     if [ -n "${MUTTER_XDG_RUNTIME:-}" ]; then
-        host sh -c "rm -rf '$MUTTER_XDG_RUNTIME' 2>/dev/null || true"
+        host rm -rf -- "$MUTTER_XDG_RUNTIME"
     fi
     rm -f "$SCREEN_ENV"
 }
@@ -141,8 +154,8 @@ start_vita3k() {
         echo "$!" > "$pid_file"
     ' sh "$ROOT" "$VITA3K_LOG" "$VITA3K_PID_FILE" \
         HOME="$HOME" PATH=/usr/bin:/bin DISPLAY="$DISPLAY_NUM" XAUTHORITY="$AUTH" \
-        XDG_RUNTIME_DIR="$MUTTER_XDG_RUNTIME" XDG_DATA_HOME="$ROOT/work/vita3k-data" \
-        XDG_CONFIG_HOME="$ROOT/work/vita3k-data/config" XDG_CACHE_HOME="$ROOT/work/vita3k-data/cache" \
+        XDG_RUNTIME_DIR="$MUTTER_XDG_RUNTIME" XDG_DATA_HOME="$VITA_DATA" \
+        XDG_CONFIG_HOME="$VITA_DATA/config" XDG_CACHE_HOME="$VITA_DATA/cache" \
         SDL_VIDEODRIVER=x11 QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=none QT_OPENGL=software \
         MANGOHUD=0 VKBASALT=0 "$VITA3K_APP" -B "${VITA3K_RENDERER:-OpenGL}" "$@"
 }
