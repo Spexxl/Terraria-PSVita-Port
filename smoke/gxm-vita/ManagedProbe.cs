@@ -1,9 +1,63 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+#if GXMEFFECT
+using System.IO;
+#endif
 
 internal static unsafe class ManagedProbe
 {
+#if GXMEFFECT
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EffectData
+    {
+        public int Errors;
+        public IntPtr ErrorData;
+        public int Parameters;
+        public IntPtr ParameterData;
+        public int Techniques;
+        public IntPtr TechniqueData;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EffectChanges
+    {
+        public uint RenderCount;
+        public IntPtr Render;
+        public uint SamplerCount;
+        public IntPtr Sampler;
+        public uint VertexSamplerCount;
+        public IntPtr VertexSampler;
+    }
+
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_CreateEffect(IntPtr device, byte[] bytes, int length, out IntPtr effect, out IntPtr data);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_SetEffectTechnique(IntPtr device, IntPtr effect, IntPtr technique);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_ApplyEffect(IntPtr device, IntPtr effect, uint pass, ref EffectChanges changes);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void FNA3D_AddDisposeEffect(IntPtr device, IntPtr effect);
+    [DllImport("FNA3D", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void MOJOSHADER_effectSetRawValueName(IntPtr effectData, string name, void* data, uint offset, uint length);
+
+    private static void ApplyMonoFix(IntPtr device, IntPtr effect, IntPtr data, Color color)
+    {
+        float one = 1;
+        float* ones = stackalloc float[3] { 1, 1, 1 };
+        MOJOSHADER_effectSetRawValueName(data, "uColor", &color, 0, 3 * sizeof(float));
+        MOJOSHADER_effectSetRawValueName(data, "uSecondaryColor", ones, 0, 3 * sizeof(float));
+        MOJOSHADER_effectSetRawValueName(data, "uScreenPosition", ones, 0, 2 * sizeof(float));
+        MOJOSHADER_effectSetRawValueName(data, "uScreenResolution", ones, 0, 2 * sizeof(float));
+        MOJOSHADER_effectSetRawValueName(data, "uTargetPosition", ones, 0, 2 * sizeof(float));
+        MOJOSHADER_effectSetRawValueName(data, "uOpacity", &one, 0, sizeof(float));
+        MOJOSHADER_effectSetRawValueName(data, "uTime", &one, 0, sizeof(float));
+        var changes = new EffectChanges();
+        FNA3D_ApplyEffect(device, effect, 9, ref changes);
+        if (changes.RenderCount != 1 || changes.SamplerCount != 0 || changes.VertexSamplerCount != 0)
+            throw new InvalidOperationException("Unexpected state changes from the MonoFix pass");
+    }
+#endif
     [StructLayout(LayoutKind.Sequential)]
     private struct Presentation
     {
@@ -106,8 +160,19 @@ internal static unsafe class ManagedProbe
         var device = FNA3D_CreateDevice(ref parameters, 0);
         if (device == IntPtr.Zero) throw new InvalidOperationException("Could not create the native GXM device");
         IntPtr texture = IntPtr.Zero;
+#if GXMEFFECT
+        IntPtr effect = IntPtr.Zero;
+#endif
         try
         {
+#if GXMEFFECT
+            var effectBytes = File.ReadAllBytes("/ux0:/data/Terraria/managed/ScreenShader.fxb");
+            FNA3D_CreateEffect(device, effectBytes, effectBytes.Length, out effect, out var effectData);
+            if (effect == IntPtr.Zero || effectData == IntPtr.Zero) throw new InvalidOperationException("Missing XNA effect");
+            var metadata = *(EffectData*)effectData;
+            if (metadata.Errors != 0 || metadata.Techniques != 1) throw new InvalidOperationException("Invalid XNA effect metadata");
+            FNA3D_SetEffectTechnique(device, effect, metadata.TechniqueData);
+#endif
             texture = FNA3D_CreateTexture2D(device, 0, 1, 1, 1, 0);
             uint white = uint.MaxValue;
             FNA3D_SetTextureData2D(device, texture, 0, 0, 1, 1, 0, &white, sizeof(uint));
@@ -126,9 +191,21 @@ internal static unsafe class ManagedProbe
             for (int i = 0; i < 8; i++)
             {
                 FNA3D_Clear(device, 1, ref color, 0, 0);
-                DrawQuad(device, vertices, indices, 224, 144, 400, 0xFF0000F0, 1, 1);
-                DrawQuad(device, vertices, indices, 480, 144, 400, 0xFF00F000, 0, 0);
-                DrawQuad(device, vertices, indices, 224, 420, 510, 0xFF00F0F0, 5, 2);
+#if GXMEFFECT
+                const uint firstTint = uint.MaxValue, secondTint = uint.MaxValue, thirdTint = uint.MaxValue;
+                ApplyMonoFix(device, effect, effectData, new Color { R = 0.94f, A = 1 });
+#else
+                const uint firstTint = 0xFF0000F0, secondTint = 0xFF00F000, thirdTint = 0xFF00F0F0;
+#endif
+                DrawQuad(device, vertices, indices, 224, 144, 400, firstTint, 1, 1);
+#if GXMEFFECT
+                ApplyMonoFix(device, effect, effectData, new Color { G = 0.94f, A = 1 });
+#endif
+                DrawQuad(device, vertices, indices, 480, 144, 400, secondTint, 0, 0);
+#if GXMEFFECT
+                ApplyMonoFix(device, effect, effectData, new Color { R = 0.94f, G = 0.94f, A = 1 });
+#endif
+                DrawQuad(device, vertices, indices, 224, 420, 510, thirdTint, 5, 2);
                 if (i == 7)
                 {
                     FNA3D_AddDisposeVertexBuffer(device, vertices);
@@ -144,6 +221,9 @@ internal static unsafe class ManagedProbe
         }
         finally
         {
+#if GXMEFFECT
+            FNA3D_AddDisposeEffect(device, effect);
+#endif
             FNA3D_AddDisposeTexture(device, texture);
             FNA3D_DestroyDevice(device);
         }

@@ -6,6 +6,7 @@
 /* Subset of the native layout consumed by FNA's Graphics/FNA3D.cs. */
 typedef struct FNA3D_Device FNA3D_Device;
 typedef struct FNA3D_Buffer FNA3D_Buffer;
+typedef struct FNA3D_Effect FNA3D_Effect;
 typedef GxmTexture FNA3D_Texture;
 typedef struct {
     int32_t width, height, format, samples;
@@ -63,5 +64,13 @@ void FNA3D_DrawIndexedPrimitives(FNA3D_Device *, int32_t, int32_t, int32_t, int3
 void gxm_fna_draw_sprites(FNA3D_Device *device, const FNA3D_Texture *texture,
                           const GxmSprite *sprites, unsigned count, GxmBlend blend);
 int gxm_fna_error(const FNA3D_Device *device);
+
+#ifdef TERRARIA_GXM_XNA_EFFECT
+void FNA3D_CreateEffect(FNA3D_Device *, const unsigned char *, uint32_t, FNA3D_Effect **, void **);
+void FNA3D_SetEffectTechnique(FNA3D_Device *, FNA3D_Effect *, const void *);
+void FNA3D_ApplyEffect(FNA3D_Device *, FNA3D_Effect *, uint32_t, void *);
+void FNA3D_AddDisposeEffect(FNA3D_Device *, FNA3D_Effect *);
+void gxm_fna_store_effect(FNA3D_Device *, const float *color, int error);
+#endif
 
 #endif

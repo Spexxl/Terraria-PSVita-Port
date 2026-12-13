@@ -42,6 +42,6 @@ void gxm_buffer_destroy(GxmBuffer *buffer);
 void *gxm_buffer_data(GxmBuffer *buffer);
 int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
                             GxmBuffer *vertices, unsigned vertex_offset,
-                            GxmBuffer *indices, unsigned index_offset, unsigned count);
+                            GxmBuffer *indices, unsigned index_offset, unsigned count, const float *effect_color);
 
 #endif

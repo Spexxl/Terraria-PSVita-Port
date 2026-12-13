@@ -59,6 +59,10 @@ struct GxmDevice {
     SceGxmRenderTarget *screen;
     SceGxmShaderPatcher *patcher;
     GxmPipeline sprite, packed, clear;
+#ifdef TERRARIA_GXM_XNA_EFFECT
+    GxmPipeline effect;
+    const SceGxmProgramParameter *effect_color;
+#endif
     const SceGxmProgramParameter *matrix, *clear_color;
     DisplayBuffer display[2];
     unsigned front, width, height, sprites_used;
@@ -167,6 +171,14 @@ static int create_pipelines(GxmDevice *d)
     const SceGxmVertexStream packed_stream = {24, SCE_GXM_INDEX_SOURCE_INDEX_16BIT};
     rc = gxm_pipeline_create(&d->packed, d->patcher, vs, fs, packed, names, 3, &packed_stream, 1, false);
     if (rc < 0) return rc;
+#ifdef TERRARIA_GXM_XNA_EFFECT
+    extern const unsigned char gxm_effect_fragment[];
+    const SceGxmProgram *effect = (const SceGxmProgram *)gxm_effect_fragment;
+    rc = gxm_pipeline_create(&d->effect, d->patcher, vs, effect, packed, names, 3, &packed_stream, 1, false);
+    if (rc < 0) return rc;
+    d->effect_color = sceGxmProgramFindParameterByName(effect, "uniforms_float4");
+    if (!d->effect_color) return -EINVAL;
+#endif
     d->matrix = sceGxmProgramFindParameterByName(vs, "wvp");
     if (!d->matrix) return -EINVAL;
 
@@ -262,6 +274,9 @@ void gxm_destroy(GxmDevice *d)
     if (d->patcher) {
         gxm_pipeline_release(&d->clear);
         gxm_pipeline_release(&d->packed);
+#ifdef TERRARIA_GXM_XNA_EFFECT
+        gxm_pipeline_release(&d->effect);
+#endif
         gxm_pipeline_release(&d->sprite);
         sceGxmShaderPatcherDestroy(d->patcher);
     }
@@ -413,18 +428,27 @@ int gxm_end(GxmDevice *d)
 
 int gxm_draw_packed_indexed(GxmDevice *d, const GxmTexture *t,
                             GxmBuffer *vertices, unsigned vertex_offset,
-                            GxmBuffer *indices, unsigned index_offset, unsigned count)
+                            GxmBuffer *indices, unsigned index_offset, unsigned count, const float *effect_color)
 {
-    if (!d->in_scene || !t || t == d->active_target) return -EINVAL;
+    if (!d->in_scene || (!effect_color && (!t || t == d->active_target))) return -EINVAL;
     const float transform[16] = {
         2.0f / d->width, 0, 0, 0, 0, -2.0f / d->height, 0, 0,
         0, 0, 1, 0, -1, 1, 0, 1,
     };
     const GxmUniform matrix = {d->matrix, transform, 16};
     int rc;
-    if ((rc = gxm_pipeline_bind(d->context, &d->packed, GXM_BLEND_OPAQUE, &matrix, 1, NULL, 0)) < 0 ||
-        (rc = sceGxmSetVertexStream(d->context, 0, (uint8_t *)gxm_buffer_data(vertices) + vertex_offset)) < 0 ||
-        (rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture)) < 0) return rc;
+#ifdef TERRARIA_GXM_XNA_EFFECT
+    if (effect_color) {
+        const GxmUniform color = {d->effect_color, effect_color, 4};
+        rc = gxm_pipeline_bind(d->context, &d->effect, GXM_BLEND_OPAQUE, &matrix, 1, &color, 1);
+    } else
+#endif
+    {
+        if (effect_color) return -ENOTSUP;
+        rc = gxm_pipeline_bind(d->context, &d->packed, GXM_BLEND_OPAQUE, &matrix, 1, NULL, 0);
+        if (rc >= 0) rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture);
+    }
+    if (rc < 0 || (rc = sceGxmSetVertexStream(d->context, 0, (uint8_t *)gxm_buffer_data(vertices) + vertex_offset)) < 0) return rc;
     return sceGxmDraw(d->context, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16,
                       (uint8_t *)gxm_buffer_data(indices) + index_offset, count);
 }

@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: smoke-gxm-native test-gxm-native test-gxm-managed test-gxm-compiled-effect inspect-gxm-effects probe-gxm-compiler clean-gxm
+.PHONY: smoke-gxm-native test-gxm-native test-gxm-managed test-gxm-compiled-effect test-gxm-managed-effect inspect-gxm-effects probe-gxm-compiler clean-gxm
 .PHONY: help setup check smoke smoke-gxm fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed runtime-vpk vita3k-game vita3k-mono-probe clean
 
 help:
@@ -18,6 +18,7 @@ help:
 	  '  make inspect-gxm-effects extract XNA effect passes and compile SPIR-V intermediates' \
 	  '  make probe-gxm-compiler  measure GXP compiler coverage for the extracted effects' \
 	  '  make test-gxm-compiled-effect draw the compiled ScreenShader stage in Vita3K' \
+	  '  make test-gxm-managed-effect apply the original ScreenShader effect from Mono' \
 	  '  make clean-gxm         remove GXM builds and test captures' \
 	  '  make builder-help      show the Phase 1 builder options' \
 	  '  make extract           extract embedded DLLs/resources from Terraria.exe' \
@@ -68,6 +69,9 @@ test-gxm-managed:
 
 test-gxm-compiled-effect:
 	bash smoke/gxm-vita/test-native.sh --effect
+
+test-gxm-managed-effect:
+	bash smoke/gxm-vita/test-native.sh --managed-effect
 
 inspect-gxm-effects:
 	bash tools/gxm-effects/inspect-effects.sh

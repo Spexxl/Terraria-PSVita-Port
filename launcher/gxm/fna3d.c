@@ -35,6 +35,8 @@ struct FNA3D_Device {
     BufferStorage *retired;
     int32_t vertex_offset;
     FNA3D_Texture *sampled;
+    bool has_effect;
+    float effect_color[4];
 };
 
 static void free_storage(BufferStorage *storage)
@@ -338,7 +340,8 @@ void FNA3D_DrawIndexedPrimitives(FNA3D_Device *d, int32_t primitive, int32_t bas
     BufferStorage *vertex = d->vertices->storage;
     BufferStorage *index = indices->storage;
     d->error = gxm_draw_packed_indexed(d->graphics, d->sampled, vertex->gpu, offset * 24,
-                                       index->gpu, (unsigned)start_index * 2, (unsigned)triangles * 3);
+                                       index->gpu, (unsigned)start_index * 2, (unsigned)triangles * 3,
+                                       d->has_effect ? d->effect_color : NULL);
     if (!d->error) {
         mark_read(vertex, d->frame, (offset + first_vertex) * 24, (offset + first_vertex + vertices) * 24);
         mark_read(index, d->frame, (unsigned)start_index * 2, ((unsigned)start_index + (unsigned)triangles * 3) * 2);
@@ -352,3 +355,13 @@ void gxm_fna_draw_sprites(FNA3D_Device *d, const FNA3D_Texture *texture,
 }
 
 int gxm_fna_error(const FNA3D_Device *d) { return d->error; }
+
+#ifdef TERRARIA_GXM_XNA_EFFECT
+void gxm_fna_store_effect(FNA3D_Device *d, const float *color, int error)
+{
+    if (d->error) return;
+    d->error = error;
+    d->has_effect = color != NULL;
+    if (color) memcpy(d->effect_color, color, sizeof(d->effect_color));
+}
+#endif

@@ -2,10 +2,17 @@
 #include "../mono-api.h"
 #include <psp2/kernel/clib.h>
 #include <stddef.h>
+#ifdef TERRARIA_GXM_XNA_EFFECT
+#include "mojoshader.h"
+#endif
 
 static void probe_report(void)
 {
+#ifdef TERRARIA_GXM_XNA_EFFECT
+    sceClibPrintf("PASS managed XNA effect draws to SceGxm: 8 frames\n");
+#else
     sceClibPrintf("PASS managed FNA3D indexed draws to SceGxm: 8 frames\n");
+#endif
 }
 
 /* vita_native_register_library consumes a null-terminated array of name and
@@ -33,6 +40,13 @@ void vita_register_gxm_fna3d(void)
         {"FNA3D_VerifySampler", (void (*)(void))FNA3D_VerifySampler},
         {"FNA3D_SupportsNoOverwrite", (void (*)(void))FNA3D_SupportsNoOverwrite},
         {"FNA3D_DrawIndexedPrimitives", (void (*)(void))FNA3D_DrawIndexedPrimitives},
+#ifdef TERRARIA_GXM_XNA_EFFECT
+        {"FNA3D_CreateEffect", (void (*)(void))FNA3D_CreateEffect},
+        {"FNA3D_SetEffectTechnique", (void (*)(void))FNA3D_SetEffectTechnique},
+        {"FNA3D_ApplyEffect", (void (*)(void))FNA3D_ApplyEffect},
+        {"FNA3D_AddDisposeEffect", (void (*)(void))FNA3D_AddDisposeEffect},
+        {"MOJOSHADER_effectSetRawValueName", (void (*)(void))MOJOSHADER_effectSetRawValueName},
+#endif
         {"gxm_fna_error", (void (*)(void))gxm_fna_error},
         {"gxm_probe_report", probe_report},
         {NULL, NULL},

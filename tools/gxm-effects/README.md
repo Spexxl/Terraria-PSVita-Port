@@ -38,4 +38,13 @@ checking six pixels in a private Vita3K display. This verifies a stage from
 the local effect with a compatible vertex program, outside the game's effect
 selection and rendering paths.
 
+`make test-gxm-managed-effect` instead loads the original extracted `effect.fxb`
+through the FNA3D Mono interface. It selects the MonoFix pass, sets several
+effect parameters, runs the original preshader and draws indexed quads using
+the existing vertex program and the compiled fragment stage. It checks that
+changing the effect parameters changes the output even when the vertex tints
+are white. This opt-in build matches the input stage by its exact DX9 bytes;
+it rejects passes without a matching GXP instead of drawing with a substitute.
+The current native coverage is this one fragment stage with one float4 constant.
+
 `make clean-gxm` removes both reports and the probe VPKs and captures.

@@ -61,6 +61,7 @@ for name in SpriteEffect PixelShader ScreenShader TileShader; do
         fi
     done < "$BUILD/report/$name/passes.tsv"
     (cd "$BUILD/report/$name" && sha256sum -- *.dx9 > stages.sha256)
+    cp "$effect" "$BUILD/report/$name/effect.fxb"
     awk -F '\t' '$1 == "stage" {stages++} $1 == "pass" {passes++}
                   END {printf "  %d stages compiled to SPIR-V, %d passes\n", stages, passes}' "$BUILD/report/$name/passes.tsv"
 done

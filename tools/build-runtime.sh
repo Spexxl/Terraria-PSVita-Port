@@ -33,6 +33,43 @@ if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then
     GRAPHICS=(-DTERRARIA_GXM_PROBE "$ROOT/launcher/gxm/device.c" "$ROOT/launcher/gxm/pipeline.c"
         "$ROOT/launcher/gxm/fna3d.c" "$ROOT/launcher/gxm/fna3d-mono.c" "$GXM_GENERATED/shaders.c")
     VPK_ARGS=(-a "$ROOT/smoke/gxm-vita/SDL-SHADERS-LICENSE.txt=SDL-SHADERS-LICENSE.txt")
+    if [ "${RUNTIME_GXM_XNA_EFFECT:-0}" = 1 ]; then
+        TITLE_ID=TRRA00007
+        MOJO="$ROOT/external/mojoshader-gxm"
+        printf '#define MOJOSHADER_VERSION 0\n#define MOJOSHADER_CHANGESET "Vita GXM effect probe"\n' > "$GXM_GENERATED/mojoshader_version.h"
+        python3 - "$ROOT/work/gxm-effects" >> "$GXM_GENERATED/shaders.c" <<'PY'
+from pathlib import Path
+import sys
+
+report = Path(sys.argv[1])
+rows = [line.split('\t') for line in (report / 'report/ScreenShader/passes.tsv').read_text().splitlines()]
+if not any(row[:7] == ['pass', '0', '9', 'Technique1', 'MonoFix', '-1', '10'] for row in rows):
+    raise SystemExit('The effect probe requires the known ScreenShader MonoFix pass')
+for name, file in [('fragment', 'compiler-report/ScreenShader/10.gxp'), ('dx9', 'report/ScreenShader/10.dx9')]:
+    data = (report / file).read_bytes()
+    if name == 'fragment' and not data.startswith(b'GXP\0'):
+        raise SystemExit('Expected compiled GXP for ScreenShader stage 10')
+    print(f'_Alignas(16) const unsigned char gxm_effect_{name}[] = {{')
+    for start in range(0, len(data), 16):
+        print('    ' + ', '.join(f'0x{byte:02x}' for byte in data[start:start + 16]) + ',')
+    print('};')
+    if name == 'dx9':
+        print('const unsigned gxm_effect_dx9_size = sizeof(gxm_effect_dx9);')
+PY
+        mojo_flags=(-DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO" -I"$GXM_GENERATED")
+        for profile in D3D BYTECODE GLSL GLSL120 GLSLES GLSLES3 ARB1 ARB1_NV METAL SPIRV GLSPIRV; do
+            mojo_flags+=("-DSUPPORT_PROFILE_$profile=0")
+        done
+        for source in mojoshader.c mojoshader_common.c mojoshader_effects.c \
+                      profiles/mojoshader_profile_hlsl.c profiles/mojoshader_profile_common.c; do
+            obj="$GXM_GENERATED/${source##*/}.o"
+            arm-vita-eabi-gcc -O2 -w "${mojo_flags[@]}" -c "$MOJO/$source" -o "$obj"
+            GRAPHICS+=("$obj")
+        done
+        GRAPHICS+=(-DTERRARIA_GXM_XNA_EFFECT -DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO"
+            "$ROOT/launcher/gxm/fna3d-effect.c")
+        VPK_ARGS+=(-a "$MOJO/LICENSE.txt=MOJOSHADER-LICENSE.txt")
+    fi
 elif [ "${RUNTIME_GRAPHICS:-1}" = 1 ]; then
     if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
         GRAPHICS+=(-Wl,--wrap=gpu_alloc_mapped_aligned_for_gpu)
