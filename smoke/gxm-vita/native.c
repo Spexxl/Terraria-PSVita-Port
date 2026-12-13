@@ -23,6 +23,7 @@ int main(void)
     FNA3D_Texture *white = NULL, *sprite = NULL, *premultiplied = NULL, *target = NULL;
     FNA3D_Renderbuffer *offscreen_depth = NULL;
     const uint8_t white_pixel[] = {255, 255, 255, 255};
+    const uint8_t black_pixel[] = {0, 0, 0, 255};
     const uint8_t pixels[] = {0, 240, 0, 128, 240, 0, 0, 255, 0, 0, 0, 0, 240, 240, 0, 255};
     const uint8_t premultiplied_pixel[] = {0, 120, 0, 128};
     const float blue[] = {0, 0, 200.0f / 255, 1};
@@ -134,6 +135,13 @@ int main(void)
         if ((rc = gxm_fna_error(device)) < 0) goto done;
         gxm_fna_draw_sprites(device, target, tiles, 2, GXM_BLEND_OPAQUE);
         if ((rc = gxm_fna_error(device)) < 0) goto done;
+        if (frame == 7) {
+            /* The queued white draws must sample the old pixels even when
+             * the game updates that texture before presenting. */
+            step = "update sampled texture";
+            FNA3D_SetTextureData2D(device, white, 0, 0, 1, 1, 0, black_pixel, sizeof(black_pixel));
+            if ((rc = gxm_fna_error(device)) < 0) goto done;
+        }
         step = "present";
         FNA3D_SwapBuffers(device, NULL, NULL, NULL);
         if ((rc = gxm_fna_error(device)) < 0) goto done;

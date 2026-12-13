@@ -134,7 +134,7 @@ void FNA3D_SetStringMarker(FNA3D_Device *, const char *);
 void FNA3D_SetTextureName(FNA3D_Device *, FNA3D_Texture *, const char *);
 
 /* Native fixture helper for testing blend and render target behavior. */
-void gxm_fna_draw_sprites(FNA3D_Device *device, const FNA3D_Texture *texture,
+void gxm_fna_draw_sprites(FNA3D_Device *device, FNA3D_Texture *texture,
                           const GxmSprite *sprites, unsigned count, GxmBlend blend);
 int gxm_fna_error(const FNA3D_Device *device);
 

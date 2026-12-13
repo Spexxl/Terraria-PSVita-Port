@@ -35,10 +35,17 @@ typedef struct {
     float x, y, u, v, rgba[4];
 } Vertex;
 
+typedef struct {
+    SceGxmRenderTarget *handle;
+    uint64_t epoch;
+    unsigned scenes, capacity;
+} RenderTarget;
+
 struct GxmTexture {
     GpuBlock pixels;
     SceGxmTexture texture;
-    SceGxmRenderTarget *target;
+    RenderTarget target;
+    uint64_t last_use;
     SceGxmColorSurface surface;
     unsigned width, height;
     int format; /* FNA SurfaceFormat: 0=RGBA8, 4=DXT1, 5=DXT3, 6=DXT5 (stored decoded) */
@@ -47,6 +54,7 @@ struct GxmTexture {
 struct GxmDepthStencil {
     GpuBlock pixels;
     SceGxmDepthStencilSurface surface;
+    uint64_t last_use;
     unsigned width, height;
     int format; /* FNA DepthFormat: 1=Depth16, 2=Depth24, 3=Depth24Stencil8 */
     unsigned bytes_per_sample;
@@ -59,13 +67,15 @@ typedef struct {
 } DisplayBuffer;
 
 struct GxmDevice {
-    bool initialized, in_scene, screen_ready;
+    bool initialized, in_scene, screen_ready, submitted;
+    /* CPU-visible resources tagged with this epoch may still be in GPU use. */
+    uint64_t epoch;
     GpuBlock vdm, vertex, fragment, fragment_usse;
     GpuBlock patcher_data, patcher_vertex, patcher_fragment;
     GpuBlock vertices, indices, clear_vertices, sequential_indices;
     void *context_host;
     SceGxmContext *context;
-    SceGxmRenderTarget *screen;
+    RenderTarget screen;
     SceGxmShaderPatcher *patcher;
     GxmPipeline sprite, packed, clear;
 #ifdef TERRARIA_GXM_XNA_EFFECT
@@ -84,6 +94,24 @@ struct GxmDevice {
     GxmRasterizerState rasterizer;
     GxmDepthStencilState depth_stencil;
 };
+
+static void finish_submitted(GxmDevice *d)
+{
+    if (!d->submitted) return;
+    sceGxmFinish(d->context);
+    d->submitted = false;
+    ++d->epoch;
+}
+
+bool gxm_texture_in_use(const GxmDevice *d, const GxmTexture *texture)
+{
+    return texture && texture->last_use == d->epoch;
+}
+
+bool gxm_depth_stencil_in_use(const GxmDevice *d, const GxmDepthStencil *depth)
+{
+    return depth && depth->last_use == d->epoch;
+}
 
 static int allocate(GpuBlock *block, unsigned bytes, bool cdram, Mapping mapping)
 {
@@ -349,18 +377,23 @@ int gxm_depth_stencil_create(GxmDepthStencil **depth, unsigned width, unsigned h
     return 0;
 }
 
-void gxm_depth_stencil_destroy(GxmDepthStencil *depth)
+void gxm_depth_stencil_destroy(GxmDevice *d, GxmDepthStencil *depth)
 {
     if (!depth) return;
+    if (gxm_depth_stencil_in_use(d, depth)) gxm_wait_idle(d);
     release(&depth->pixels);
     free(depth);
 }
 
 int gxm_depth_stencil_format(const GxmDepthStencil *depth) { return depth ? depth->format : 0; }
 
-int gxm_depth_stencil_clear(GxmDepthStencil *depth, float value, bool stencil)
+int gxm_depth_stencil_clear(GxmDevice *d, GxmDepthStencil *depth, float value, bool stencil)
 {
     if (!depth || !depth->pixels.data) return -EINVAL;
+    if (gxm_depth_stencil_in_use(d, depth)) {
+        if (d->in_scene) return -EBUSY;
+        finish_submitted(d);
+    }
     if (value < 0) value = 0;
     if (value > 1) value = 1;
     unsigned samples = depth->width * depth->height;
@@ -388,13 +421,15 @@ static void display_callback(const void *data)
 static void *patcher_alloc(void *user, SceSize size) { (void)user; return malloc(size); }
 static void patcher_free(void *user, void *data) { (void)user; free(data); }
 
-static int render_target(SceGxmRenderTarget **target, unsigned width, unsigned height, unsigned scenes)
+static int render_target(RenderTarget *target, unsigned width, unsigned height, unsigned scenes)
 {
     SceGxmRenderTargetParams params = {
         .width = (uint16_t)width, .height = (uint16_t)height,
         .scenesPerFrame = (uint16_t)scenes, .driverMemBlock = -1,
     };
-    return sceGxmCreateRenderTarget(&params, target);
+    int rc = sceGxmCreateRenderTarget(&params, &target->handle);
+    if (rc >= 0) target->capacity = scenes;
+    return rc;
 }
 
 static int color_surface(SceGxmColorSurface *surface, unsigned width, unsigned height, unsigned stride, void *data)
@@ -452,6 +487,7 @@ int gxm_create(GxmDevice **device)
     *device = NULL;
     GxmDevice *d = calloc(1, sizeof(*d));
     if (!d) return -ENOMEM;
+    d->epoch = 1;
     const SceGxmInitializeParams init = {0, 1, display_callback, sizeof(SceDisplayFrameBuf), 1024 * 1024};
     int rc = sceGxmInitialize(&init);
     if (rc < 0) goto fail;
@@ -517,8 +553,11 @@ fail:
 void gxm_wait_idle(GxmDevice *d)
 {
     if (!d->context) return;
-    if (d->in_scene) gxm_end(d);
-    sceGxmFinish(d->context);
+    if (d->in_scene && gxm_end(d) < 0) {
+        sceGxmFinish(d->context);
+        return;
+    }
+    finish_submitted(d);
 }
 
 void gxm_destroy(GxmDevice *d)
@@ -538,7 +577,7 @@ void gxm_destroy(GxmDevice *d)
         gxm_pipeline_release(&d->sprite);
         sceGxmShaderPatcherDestroy(d->patcher);
     }
-    if (d->screen) sceGxmDestroyRenderTarget(d->screen);
+    if (d->screen.handle) sceGxmDestroyRenderTarget(d->screen.handle);
     for (unsigned i = 0; i < 2; ++i) {
         if (d->display[i].sync) sceGxmSyncObjectDestroy(d->display[i].sync);
         release(&d->display[i].pixels);
@@ -592,11 +631,8 @@ fail:
 void gxm_destroy_texture(GxmDevice *d, GxmTexture *texture)
 {
     if (!texture) return;
-    if (d) {
-        if (d->in_scene) gxm_end(d);
-        sceGxmFinish(d->context);
-    }
-    if (texture->target) sceGxmDestroyRenderTarget(texture->target);
+    if (d && gxm_texture_in_use(d, texture)) gxm_wait_idle(d);
+    if (texture->target.handle) sceGxmDestroyRenderTarget(texture->target.handle);
     release(&texture->pixels);
     free(texture);
 }
@@ -682,11 +718,12 @@ int gxm_upload_texture(GxmDevice *d, GxmTexture *t, unsigned x, unsigned y,
     unsigned blocks_x = (width + 3) / 4, blocks_y = (height + 3) / 4;
     if (t->format == 0 ? length < width * height * 4
                        : length < blocks_x * blocks_y * block_bytes) return -EINVAL;
-    /* The game uploads textures mid-scene (asset loads inside Draw), as GL
-     * allows. Texture memory is uncached host memory and a texture being
-     * uploaded has not been drawn yet, so the copy is safe without a finish;
-     * idle uploads keep the finish so prior GPU reads complete first. */
-    if (!d->in_scene) sceGxmFinish(d->context);
+    /* Uploads to fresh textures can run during a scene. Overwriting storage
+     * used by a draw or render target must wait for the submitted scenes. */
+    if (gxm_texture_in_use(d, t)) {
+        if (d->in_scene) return -EBUSY;
+        finish_submitted(d);
+    }
     unsigned stride = (t->width + 7) & ~7u;
     uint8_t *dest = t->pixels.data;
     const uint8_t *source = rgba;
@@ -716,18 +753,29 @@ int gxm_upload_texture(GxmDevice *d, GxmTexture *t, unsigned x, unsigned y,
 
 int gxm_begin(GxmDevice *d, GxmTexture *target, GxmDepthStencil *depth)
 {
-    if (d->in_scene || (target && !target->target)) return -EINVAL;
+    RenderTarget *destination = target ? &target->target : &d->screen;
+    if (d->in_scene || !destination->handle) return -EINVAL;
     if (depth && ((int)depth->width != (target ? (int)target->width : GXM_SCREEN_WIDTH) ||
                   (int)depth->height != (target ? (int)target->height : GXM_SCREEN_HEIGHT))) return -EINVAL;
-    /* Reopening the backbuffer in the same frame (after a mid-frame target
-     * switch or texture dispose) needs prior backbuffer fragments finished
-     * before reusing back->sync. */
-    if (!target && d->screen_ready) sceGxmFinish(d->context);
+    /* Scene submission on this immediate context orders fragment reads and
+     * writes. Reserve enough in-flight slots for each target and drain only
+     * when its scene capacity would otherwise be exceeded. The backbuffer
+     * sync object still orders rendering against the display queue. */
+    if (destination->epoch == d->epoch && destination->scenes >= destination->capacity) {
+        finish_submitted(d);
+    }
     DisplayBuffer *back = &d->display[d->front ^ 1];
-    int rc = sceGxmBeginScene(d->context, 0, target ? target->target : d->screen, NULL, NULL,
+    int rc = sceGxmBeginScene(d->context, 0, destination->handle, NULL, NULL,
                               target ? NULL : back->sync, target ? &target->surface : &back->surface,
                               depth ? &depth->surface : NULL);
     if (rc < 0) return rc;
+    if (destination->epoch != d->epoch) {
+        destination->epoch = d->epoch;
+        destination->scenes = 0;
+    }
+    ++destination->scenes;
+    if (target) target->last_use = d->epoch;
+    if (depth) depth->last_use = d->epoch;
     d->in_scene = true;
     d->active_target = target;
     d->active_depth = depth;
@@ -747,7 +795,7 @@ int gxm_clear_color(GxmDevice *d, const float rgba[4])
     return sceGxmDraw(d->context, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, d->indices.data, 3);
 }
 
-int gxm_draw(GxmDevice *d, const GxmTexture *t, const GxmSprite *sprites, unsigned count, GxmBlend blend)
+int gxm_draw(GxmDevice *d, GxmTexture *t, const GxmSprite *sprites, unsigned count, GxmBlend blend)
 {
     if (!d->in_scene || !t || t == d->active_target || (unsigned)blend >= GXM_BLEND_COUNT ||
         count > SPRITE_CAPACITY - d->sprites_used) return -EINVAL;
@@ -774,25 +822,27 @@ int gxm_draw(GxmDevice *d, const GxmTexture *t, const GxmSprite *sprites, unsign
         (rc = sceGxmSetVertexStream(d->context, 0, vertices)) < 0 ||
         (rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture)) < 0) return rc;
     rc = sceGxmDraw(d->context, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, d->indices.data, count * 6);
-    if (rc >= 0) d->sprites_used += count;
+    if (rc >= 0) {
+        t->last_use = d->epoch;
+        d->sprites_used += count;
+    }
     return rc;
 }
 
 int gxm_end(GxmDevice *d)
 {
     if (!d->in_scene) return -EINVAL;
-    bool was_offscreen = d->active_target != NULL;
     int rc = sceGxmEndScene(d->context, NULL, NULL);
     if (rc < 0) return rc;
     d->in_scene = false;
-    if (was_offscreen) sceGxmFinish(d->context);
-    else d->screen_ready = true;
+    d->submitted = true;
+    if (!d->active_target) d->screen_ready = true;
     d->active_target = NULL;
     d->active_depth = NULL;
     return 0;
 }
 
-static int draw_packed(GxmDevice *d, const GxmTexture *t,
+static int draw_packed(GxmDevice *d, GxmTexture *t,
                        GxmBuffer *vertices, unsigned vertex_offset,
                        const float *effect_color, const float *effect_transform,
                        const GxmBlendDesc *blend,
@@ -805,6 +855,7 @@ static int draw_packed(GxmDevice *d, const GxmTexture *t,
     };
     const GxmUniform matrix = {d->matrix, effect_transform ? effect_transform : transform, 16};
     int rc;
+    bool samples_texture = !effect_color;
 #ifdef TERRARIA_GXM_XNA_EFFECT
     if (effect_color) {
         const GxmUniform color = {d->effect_color, effect_color, 4};
@@ -817,10 +868,12 @@ static int draw_packed(GxmDevice *d, const GxmTexture *t,
         if (rc >= 0) rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture);
     }
     if (rc < 0 || (rc = sceGxmSetVertexStream(d->context, 0, (uint8_t *)gxm_buffer_data(vertices) + vertex_offset)) < 0) return rc;
-    return sceGxmDraw(d->context, primitive, SCE_GXM_INDEX_FORMAT_U16, index_data, count);
+    rc = sceGxmDraw(d->context, primitive, SCE_GXM_INDEX_FORMAT_U16, index_data, count);
+    if (rc >= 0 && samples_texture) t->last_use = d->epoch;
+    return rc;
 }
 
-int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
+int gxm_draw_packed_indexed(GxmDevice *device, GxmTexture *texture,
                             GxmBuffer *vertices, unsigned vertex_offset,
                             GxmBuffer *indices, unsigned index_offset, unsigned count,
                             const float *effect_color, const float *effect_transform,
@@ -831,7 +884,7 @@ int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
                        (uint8_t *)gxm_buffer_data(indices) + index_offset, count);
 }
 
-int gxm_draw_packed(GxmDevice *d, const GxmTexture *texture,
+int gxm_draw_packed(GxmDevice *d, GxmTexture *texture,
                     GxmBuffer *vertices, unsigned vertex_offset, int primitive,
                     unsigned first_vertex, unsigned primitive_count,
                     const float *effect_color, const float *effect_transform,
@@ -858,21 +911,19 @@ int gxm_draw_packed(GxmDevice *d, const GxmTexture *texture,
 
 int gxm_present(GxmDevice *d)
 {
-    if (!d->screen_ready) {
-        sceGxmFinish(d->context);
-        return 0;
-    }
+    /* Retired FNA3D buffers and the shared vertex arena can be reused only
+     * after submitted draws are complete, including offscreen-only frames. */
+    finish_submitted(d);
+    d->sprites_used = 0;
+    if (!d->screen_ready) return 0;
     unsigned next = d->front ^ 1;
     DisplayBuffer *back = &d->display[next];
     SceDisplayFrameBuf frame = {sizeof(frame), back->pixels.data, DISPLAY_STRIDE,
                                 SCE_DISPLAY_PIXELFORMAT_A8B8G8R8, GXM_SCREEN_WIDTH, GXM_SCREEN_HEIGHT};
-    // This first backend uses a bounded shared vertex arena. Finish before reusing it.
-    sceGxmFinish(d->context);
     int rc = sceGxmPadHeartbeat(&back->surface, back->sync);
     if (rc >= 0) rc = sceGxmDisplayQueueAddEntry(d->display[d->front].sync, back->sync, &frame);
     if (rc >= 0) {
         d->front = next;
-        d->sprites_used = 0;
         d->screen_ready = false;
     }
     return rc;

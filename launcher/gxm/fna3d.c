@@ -164,10 +164,10 @@ void FNA3D_DestroyDevice(FNA3D_Device *d)
     while (d->renderbuffers) {
         FNA3D_Renderbuffer *rb = d->renderbuffers;
         d->renderbuffers = rb->next;
-        if (rb->depth) gxm_depth_stencil_destroy(rb->surface);
+        if (rb->depth) gxm_depth_stencil_destroy(d->graphics, rb->surface);
         free(rb);
     }
-    gxm_depth_stencil_destroy(d->screen_depth);
+    gxm_depth_stencil_destroy(d->graphics, d->screen_depth);
     gxm_destroy(d->graphics);
     free(d);
 }
@@ -215,6 +215,7 @@ void FNA3D_SetTextureData2D(FNA3D_Device *d, FNA3D_Texture *texture, int32_t x,
         }
         return; /* Mip levels beyond 0 are not stored (see CreateTexture2D). */
     }
+    if (gxm_texture_in_use(d->graphics, texture) && !end(d)) return;
     FAIL_TO(d->error = gxm_upload_texture(d->graphics, texture, x, y, w, h, data, length));
     if (d->error) {
         sceClibPrintf("GXM SetTextureData2D upload failed x=%d y=%d w=%d h=%d level=%d len=%d scene=%d: %d\n",
@@ -228,7 +229,10 @@ void FNA3D_AddDisposeTexture(FNA3D_Device *d, FNA3D_Texture *texture)
     for (unsigned i = 0; i < 16; ++i) {
         if (d->sampled[i] == texture) d->sampled[i] = NULL;
     }
-    if (d->scene && gxm_end(d->graphics) == 0) d->scene = false;
+    if (d->scene && gxm_texture_in_use(d->graphics, texture)) {
+        if (gxm_end(d->graphics) < 0) return;
+        d->scene = false;
+    }
     if (d->target == texture) d->target = NULL;
     gxm_destroy_texture(d->graphics, texture);
 }
@@ -284,11 +288,11 @@ void FNA3D_Clear(FNA3D_Device *d, int32_t options, const float color[4], float d
     /* Depth clears rewrite surface memory, so they must run before the scene
      * begins. A mid-scene depth clear is skipped rather than stalling play. */
     if ((options & FNA3D_CLEAR_DEPTH) && d->depth && !d->scene) {
-        FAIL_TO(d->error = gxm_depth_stencil_clear(d->depth, depth, (options & FNA3D_CLEAR_STENCIL) != 0));
+        FAIL_TO(d->error = gxm_depth_stencil_clear(d->graphics, d->depth, depth, (options & FNA3D_CLEAR_STENCIL) != 0));
         if (d->error) return;
     } else if ((options & FNA3D_CLEAR_STENCIL) && d->depth && !d->scene &&
                gxm_depth_stencil_format(d->depth) != 1) {
-        FAIL_TO(d->error = gxm_depth_stencil_clear(d->depth, 1.0f, true));
+        FAIL_TO(d->error = gxm_depth_stencil_clear(d->graphics, d->depth, 1.0f, true));
         if (d->error) return;
     }
     (void)stencil;
@@ -697,13 +701,14 @@ void FNA3D_AddDisposeRenderbuffer(FNA3D_Device *d, FNA3D_Renderbuffer *rb)
     FNA3D_Renderbuffer **link = &d->renderbuffers;
     while (*link && *link != rb) link = &(*link)->next;
     if (!*link) return;
+    if ((d->bound_depth == rb || (rb->depth && gxm_depth_stencil_in_use(d->graphics, rb->surface))) &&
+        !end(d)) return;
     if (d->bound_depth == rb) {
-        if (!end(d)) return;
         d->bound_depth = NULL;
         d->depth = d->target ? NULL : d->screen_depth;
     }
     *link = rb->next;
-    if (rb->depth) gxm_depth_stencil_destroy(rb->surface);
+    if (rb->depth) gxm_depth_stencil_destroy(d->graphics, rb->surface);
     free(rb);
 }
 
@@ -851,7 +856,7 @@ void FNA3D_DrawInstancedPrimitives(FNA3D_Device *d, int32_t primitive, int32_t b
     if (!d->error) FAIL_TO(-ENOTSUP);
 }
 
-void gxm_fna_draw_sprites(FNA3D_Device *d, const FNA3D_Texture *texture,
+void gxm_fna_draw_sprites(FNA3D_Device *d, FNA3D_Texture *texture,
                           const GxmSprite *sprites, unsigned count, GxmBlend blend)
 {
     if (begin(d)) FAIL_TO(d->error = gxm_draw(d->graphics, texture, sprites, count, blend));
