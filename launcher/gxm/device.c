@@ -515,7 +515,7 @@ int gxm_create(GxmDevice **device)
     if ((rc = sceGxmCreateContext(&context, &d->context)) < 0 ||
         (rc = sceGxmShaderPatcherCreate(&patcher, &d->patcher)) < 0 ||
         (rc = create_pipelines(d)) < 0 ||
-        (rc = render_target(&d->screen, GXM_SCREEN_WIDTH, GXM_SCREEN_HEIGHT, 4)) < 0) goto fail;
+        (rc = render_target(&d->screen, GXM_SCREEN_WIDTH, GXM_SCREEN_HEIGHT, 8)) < 0) goto fail;
 
     for (unsigned i = 0; i < 2; ++i) {
         DisplayBuffer *back = &d->display[i];
