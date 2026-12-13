@@ -388,9 +388,12 @@ static void display_callback(const void *data)
 static void *patcher_alloc(void *user, SceSize size) { (void)user; return malloc(size); }
 static void patcher_free(void *user, void *data) { (void)user; free(data); }
 
-static int render_target(SceGxmRenderTarget **target, unsigned width, unsigned height)
+static int render_target(SceGxmRenderTarget **target, unsigned width, unsigned height, unsigned scenes)
 {
-    SceGxmRenderTargetParams params = {.width = width, .height = height, .scenesPerFrame = 1, .driverMemBlock = -1};
+    SceGxmRenderTargetParams params = {
+        .width = (uint16_t)width, .height = (uint16_t)height,
+        .scenesPerFrame = (uint16_t)scenes, .driverMemBlock = -1,
+    };
     return sceGxmCreateRenderTarget(&params, target);
 }
 
@@ -485,7 +488,7 @@ int gxm_create(GxmDevice **device)
     if ((rc = sceGxmCreateContext(&context, &d->context)) < 0 ||
         (rc = sceGxmShaderPatcherCreate(&patcher, &d->patcher)) < 0 ||
         (rc = create_pipelines(d)) < 0 ||
-        (rc = render_target(&d->screen, GXM_SCREEN_WIDTH, GXM_SCREEN_HEIGHT)) < 0) goto fail;
+        (rc = render_target(&d->screen, GXM_SCREEN_WIDTH, GXM_SCREEN_HEIGHT, 4)) < 0) goto fail;
 
     for (unsigned i = 0; i < 2; ++i) {
         DisplayBuffer *back = &d->display[i];
@@ -559,7 +562,7 @@ void gxm_destroy(GxmDevice *d)
 int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height, const uint8_t *rgba, bool target, int format)
 {
     *texture = NULL;
-    if (!width || !height || width > 4096 || height > 4096 || (target && width % 8)) return -EINVAL;
+    if (!width || !height || width > 4096 || height > 4096) return -EINVAL;
     if (format != 0 && format != 4 && format != 5 && format != 6) return -ENOTSUP;
     GxmTexture *t = calloc(1, sizeof(*t));
     if (!t) return -ENOMEM;
@@ -576,7 +579,7 @@ int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height, co
     }
     if ((rc = sceGxmTextureInitLinear(&t->texture, t->pixels.data, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR,
                                       width, height, 0)) < 0) goto fail;
-    if (target && ((rc = render_target(&t->target, width, height)) < 0 ||
+    if (target && ((rc = render_target(&t->target, stride, height, 2)) < 0 ||
                    (rc = color_surface(&t->surface, width, height, stride, t->pixels.data)) < 0)) goto fail;
     *texture = t;
     return 0;
@@ -713,9 +716,13 @@ int gxm_upload_texture(GxmDevice *d, GxmTexture *t, unsigned x, unsigned y,
 
 int gxm_begin(GxmDevice *d, GxmTexture *target, GxmDepthStencil *depth)
 {
-    if (d->in_scene || d->screen_ready || (target && !target->target)) return -EINVAL;
+    if (d->in_scene || (target && !target->target)) return -EINVAL;
     if (depth && ((int)depth->width != (target ? (int)target->width : GXM_SCREEN_WIDTH) ||
                   (int)depth->height != (target ? (int)target->height : GXM_SCREEN_HEIGHT))) return -EINVAL;
+    /* Reopening the backbuffer in the same frame (after a mid-frame target
+     * switch or texture dispose) needs prior backbuffer fragments finished
+     * before reusing back->sync. */
+    if (!target && d->screen_ready) sceGxmFinish(d->context);
     DisplayBuffer *back = &d->display[d->front ^ 1];
     int rc = sceGxmBeginScene(d->context, 0, target ? target->target : d->screen, NULL, NULL,
                               target ? NULL : back->sync, target ? &target->surface : &back->surface,
@@ -774,10 +781,12 @@ int gxm_draw(GxmDevice *d, const GxmTexture *t, const GxmSprite *sprites, unsign
 int gxm_end(GxmDevice *d)
 {
     if (!d->in_scene) return -EINVAL;
+    bool was_offscreen = d->active_target != NULL;
     int rc = sceGxmEndScene(d->context, NULL, NULL);
     if (rc < 0) return rc;
     d->in_scene = false;
-    if (!d->active_target) d->screen_ready = true;
+    if (was_offscreen) sceGxmFinish(d->context);
+    else d->screen_ready = true;
     d->active_target = NULL;
     d->active_depth = NULL;
     return 0;
@@ -846,7 +855,10 @@ int gxm_draw_packed(GxmDevice *d, const GxmTexture *texture,
 
 int gxm_present(GxmDevice *d)
 {
-    if (!d->screen_ready) return -EINVAL;
+    if (!d->screen_ready) {
+        sceGxmFinish(d->context);
+        return 0;
+    }
     unsigned next = d->front ^ 1;
     DisplayBuffer *back = &d->display[next];
     SceDisplayFrameBuf frame = {sizeof(frame), back->pixels.data, DISPLAY_STRIDE,

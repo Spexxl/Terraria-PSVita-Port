@@ -180,7 +180,14 @@ void FNA3D_ApplyEffect(FNA3D_Device *d, FNA3D_Effect *handle, uint32_t index, vo
     bool mono_fix = !vertex && fragment && fragment->kind == STAGE_MONOFIX;
     bool passthrough = !vertex && fragment &&
         (fragment->kind == STAGE_PASSTHROUGH || fragment->kind == STAGE_SPRITE_FRAGMENT);
-    if (!sprite && !mono_fix && !passthrough) { gxm_fna_store_effect(d, NULL, -ENOTSUP); return; }
+    if (!sprite && !mono_fix && !passthrough) {
+        sceClibPrintf("GXM ApplyEffect unsupported tech=%s pass=%s (%u) vs=%d fs=%d\n",
+                      technique->name ? technique->name : "?",
+                      pass->name ? pass->name : "?", index,
+                      vertex ? (int)vertex->kind : -1, fragment ? (int)fragment->kind : -1);
+        gxm_fna_store_effect(d, NULL, -ENOTSUP);
+        return;
+    }
 
     /* MonoFix uses c0 from a preshader. Let the original effect evaluator run
      * it, then bind the resulting register to the matching native program.

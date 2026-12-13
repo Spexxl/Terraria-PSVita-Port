@@ -231,10 +231,17 @@ void FNA3D_SetRenderTargets(FNA3D_Device *d, const FNA3D_RenderTargetBinding *ta
     if (d->error) return;
     FNA3D_Renderbuffer *bound = (FNA3D_Renderbuffer *)depth_buffer;
     if (count < 0 || count > 1 ||
-        (count && (!targets || targets->type || targets->levels != 1 || targets->samples ||
+        (count && (!targets || targets->type || targets->levels < 1 || targets->samples ||
                    !targets->texture || targets->color_buffer)) ||
         (bound && (!bound->depth || bound->format != depth_format)) ||
         (!bound && depth_format != FNA3D_DEPTH_NONE)) {
+        sceClibPrintf("GXM SetRenderTargets rejected count=%d type=%d levels=%d samples=%d tex=%p cb=%p depth=%p dfmt=%d\n",
+                      count, count && targets ? targets->type : -1,
+                      count && targets ? targets->levels : -1,
+                      count && targets ? targets->samples : -1,
+                      count && targets ? (void *)targets->texture : NULL,
+                      count && targets ? targets->color_buffer : NULL,
+                      depth_buffer, depth_format);
         FAIL_TO(-ENOTSUP);
         return;
     }
@@ -253,7 +260,7 @@ void FNA3D_ResolveTarget(FNA3D_Device *d, const FNA3D_RenderTargetBinding *targe
 {
     if (d->error) return;
     /* Single-sample surfaces already live in texture memory. */
-    if (!target || target->type || target->levels != 1 || target->samples || !target->texture) {
+    if (!target || target->type || target->levels < 1 || target->samples || !target->texture) {
         FAIL_TO(-ENOTSUP);
     }
 }
@@ -440,6 +447,11 @@ void FNA3D_ApplyVertexBufferBindings(FNA3D_Device *d, const FNA3D_VertexBufferBi
     if (count != 1 || !bindings || !bindings->buffer || bindings->buffer->index || bindings->frequency ||
         bindings->vertex_offset < 0 || bindings->declaration.stride != 24 ||
         bindings->declaration.element_count != 3 || !bindings->declaration.elements) {
+        sceClibPrintf("GXM ApplyVertexBufferBindings rejected count=%d stride=%d elems=%d freq=%d voff=%d\n",
+                      count, bindings ? bindings->declaration.stride : -1,
+                      bindings ? bindings->declaration.element_count : -1,
+                      bindings ? bindings->frequency : -1,
+                      bindings ? bindings->vertex_offset : -1);
         FAIL_TO(-ENOTSUP);
         return;
     }
@@ -692,6 +704,11 @@ void FNA3D_SetBlendState(FNA3D_Device *d, const FNA3D_BlendState *s)
     if (d->error) return;
     if (!s || s->write_mask[0] != ALL_CHANNELS || s->color_function != ADD || s->alpha_function != ADD ||
         s->color_source != s->alpha_source || s->color_dest != s->alpha_dest) {
+        if (s) {
+            sceClibPrintf("GXM SetBlendState unsupported csrc=%d cdst=%d cfn=%d asrc=%d adst=%d afn=%d mask=%d\n",
+                          s->color_source, s->color_dest, s->color_function,
+                          s->alpha_source, s->alpha_dest, s->alpha_function, s->write_mask[0]);
+        }
         FAIL_TO(-ENOTSUP);
         return;
     }
@@ -699,7 +716,12 @@ void FNA3D_SetBlendState(FNA3D_Device *d, const FNA3D_BlendState *s)
     else if (s->color_source == ONE && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_PREMULTIPLIED;
     else if (s->color_source == SOURCE_ALPHA && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_NONPREMULTIPLIED;
     else if (s->color_source == SOURCE_ALPHA && s->color_dest == ONE) d->blend = GXM_BLEND_ADDITIVE;
-    else FAIL_TO(-ENOTSUP);
+    else {
+        sceClibPrintf("GXM SetBlendState rejected csrc=%d cdst=%d cfn=%d asrc=%d adst=%d afn=%d mask=%d\n",
+                      s->color_source, s->color_dest, s->color_function,
+                      s->alpha_source, s->alpha_dest, s->alpha_function, s->write_mask[0]);
+        FAIL_TO(-ENOTSUP);
+    }
 }
 
 uint8_t FNA3D_SupportsNoOverwrite(FNA3D_Device *d) { (void)d; return 1; }
