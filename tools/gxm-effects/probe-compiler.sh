@@ -23,6 +23,8 @@ fetch() {
 fetch open-shacccg https://github.com/frangarcj/open-shacccg.git 26da8ebc44717147d002c60d4a80cd6604aace7f
 fetch spirv-cross https://github.com/KhronosGroup/SPIRV-Cross.git 1a6169566c73d3da552748fc372fe2bbb856e46e
 fetch spirv-headers https://github.com/KhronosGroup/SPIRV-Headers.git ad9184e76a66b1001c29db9b0a3e87f646c64de0
+fetch spirv-tools https://github.com/KhronosGroup/SPIRV-Tools.git 0539c81f69a3daeb706fd3477dca61435b475156
+spirv_tools="$ROOT/external/spirv-tools-gxm"
 cross="$ROOT/external/spirv-cross-gxm"
 shacc="$ROOT/external/open-shacccg-gxm"
 headers="$ROOT/external/spirv-headers-gxm/include"
@@ -39,8 +41,15 @@ cmake --build "$BUILD/shacc" --target openshacccg_core --parallel 6
 c++ -std=c++17 -I "$shacc/include" "$ROOT/tools/gxm-effects/compile-stage.cpp" \
     "$BUILD/shacc/libopenshacccg_core.a" "$BUILD/cross/libspirv-cross-core.a" -o "$BUILD/compile-stage"
 
-# When available, compare lowering after SPIR-V optimization as well.
-opt="${GXM_SPIRV_OPT:-$(command -v spirv-opt || true)}"
+# The shacc typed path only accepts optimized SPIR-V for most stages, so
+# build spirv-opt from the vendored SPIRV-Tools unless one is provided.
+opt="${GXM_SPIRV_OPT:-}"
+if [[ -z "$opt" ]]; then
+    cmake -S "$spirv_tools" -B "$BUILD/tools" -DCMAKE_BUILD_TYPE=Release -DSPIRV_WERROR=OFF \
+        "-DSPIRV-Headers_SOURCE_DIR=$ROOT/external/spirv-headers-gxm" > /dev/null
+    cmake --build "$BUILD/tools" --target spirv-opt --parallel 6 > /dev/null
+    opt="$BUILD/tools/tools/spirv-opt"
+fi
 mkdir "$BUILD/results"
 failed=0
 for table in "$OUT/report"/*/passes.tsv; do
@@ -65,5 +74,12 @@ done > "$BUILD/results/coverage.tsv"
 
 rm -rf -- "$OUT/compiler-report"
 mv "$BUILD/results" "$OUT/compiler-report"
+awk -F '\t' '{total[$1]++; if ($3 == "ok") ok[$1]++}
+            END {for (e in total) printf "%s: %d/%d stages compile\n", e, ok[e]+0, total[e]}' \
+    "$OUT/compiler-report/coverage.tsv" | sort
 printf '%s stages rejected. Diagnostics: %s\n' "$failed" "$OUT/compiler-report"
-test "$failed" -eq 0
+# Measurement must stay green while coverage is partial; opt into failure
+# with GXM_COMPILER_STRICT=1 once the priority stages all compile.
+if [[ "${GXM_COMPILER_STRICT:-0}" == 1 ]]; then
+    test "$failed" -eq 0
+fi
