@@ -1,0 +1,65 @@
+diff --git a/src/spirv/spirv_cross_adapter.cpp b/src/spirv/spirv_cross_adapter.cpp
+index 36b5454..7756e34 100644
+--- a/src/spirv/spirv_cross_adapter.cpp
++++ b/src/spirv/spirv_cross_adapter.cpp
+@@ -468,6 +468,44 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+             values[resource.id] = value;
+         }
+ 
++        // HLSL frontends lower Texture2D/SamplerState pairs to separate
++        // image and sampler variables joined by OpSampledImage. GXM has a
++        // single combined sampler resource per binding, so register both
++        // variables with the same Typed sampler value (deduped by binding).
++        {
++            std::unordered_map<uint32_t, backend::TypedValue> separate_by_binding;
++            auto register_separate = [&](const spirv_cross::Resource &resource) -> bool {
++                const auto &resource_type = compiler.get_type(resource.type_id);
++                if (!resource_type.array.empty()) return true; // Arrays stay unsupported.
++                uint32_t binding = 0;
++                if (compiler.has_decoration(resource.id, spv::DecorationBinding))
++                    binding = compiler.get_decoration(resource.id, spv::DecorationBinding);
++                if (binding > std::numeric_limits<uint16_t>::max()) {
++                    error = "separate sampler binding is too large";
++                    return false;
++                }
++                auto found = separate_by_binding.find(binding);
++                if (found == separate_by_binding.end()) {
++                    const auto value = program.sampler(static_cast<uint16_t>(binding));
++                    if (value.kind() == backend::TypedValueKind::None) {
++                        error = "failed to create Typed IR sampler for separate image/sampler";
++                        return false;
++                    }
++                    uint16_t resource_id = 0;
++                    if (!add_resource(backend::TypedResourceKind::Sampler2D, value, backend::TypedType::Sampler2D,
++                                      resource.name, static_cast<uint16_t>(binding), backend::TypedSemantic::None, 0,
++                                      resource_id)) return false;
++                    found = separate_by_binding.emplace(binding, value).first;
++                }
++                values[resource.id] = found->second;
++                return true;
++            };
++            for (const auto &resource : reflected.separate_images)
++                if (!register_separate(resource)) return false;
++            for (const auto &resource : reflected.separate_samplers)
++                if (!register_separate(resource)) return false;
++        }
++
+         for (const auto &resource : reflected.stage_outputs) {
+             if (!compiler.has_decoration(resource.id, spv::DecorationLocation)) continue;
+             const uint32_t location = compiler.get_decoration(resource.id, spv::DecorationLocation);
+@@ -1149,6 +1187,15 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+                     error="matrix multiply references unsupported matrix resource kind";
+                     return false;
+                 }
++            } else if (op == spv::OpSampledImage && count >= 5) {
++                // Separate image/sampler loads were registered under the same
++                // combined Typed sampler value; the pair collapses to it.
++                const auto sampled = values.find(args[2]);
++                if (sampled == values.end() || sampled->second.type() != backend::TypedType::Sampler2D) {
++                    error = "sampled image operands are outside the current Typed IR subset";
++                    return false;
++                }
++                values[args[1]] = sampled->second;
+             } else if (op == spv::OpImageSampleImplicitLod && count >= 5) {
+                 const auto sampled = values.find(args[2]);
+                 const auto coordinate = values.find(args[3]);

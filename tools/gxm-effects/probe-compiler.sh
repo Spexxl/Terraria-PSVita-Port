@@ -29,6 +29,20 @@ cross="$ROOT/external/spirv-cross-gxm"
 shacc="$ROOT/external/open-shacccg-gxm"
 headers="$ROOT/external/spirv-headers-gxm/include"
 
+# Tracked shacc typed-path patches (the checkout itself is gitignored).
+# One patch per commit under tools/gxm-effects/patches/.
+for patch in "$ROOT/tools/gxm-effects/patches"/*.patch; do
+    [[ -e "$patch" ]] || continue
+    if git -C "$shacc" apply --check "$patch" 2>/dev/null; then
+        git -C "$shacc" apply "$patch"
+    elif git -C "$shacc" apply --reverse --check "$patch" 2>/dev/null; then
+        : # Already applied in this checkout.
+    else
+        printf 'Cannot apply shacc patch %s\n' "$patch" >&2
+        exit 1
+    fi
+done
+
 cmake -S "$cross" -B "$BUILD/cross" -DCMAKE_BUILD_TYPE=Release -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
 cmake --build "$BUILD/cross" --target spirv-cross-core --parallel 6
 mkdir "$BUILD/include"
@@ -78,8 +92,18 @@ awk -F '\t' '{total[$1]++; if ($3 == "ok") ok[$1]++}
             END {for (e in total) printf "%s: %d/%d stages compile\n", e, ok[e]+0, total[e]}' \
     "$OUT/compiler-report/coverage.tsv" | sort
 printf '%s stages rejected. Diagnostics: %s\n' "$failed" "$OUT/compiler-report"
-# Measurement must stay green while coverage is partial; opt into failure
-# with GXM_COMPILER_STRICT=1 once the priority stages all compile.
+# Measurement must stay green while coverage is partial. With
+# GXM_COMPILER_STRICT=1, require the priority stages for the native
+# runtime switch (SpriteEffect vertex/fragment and the ScreenShader
+# Default/Invert/Tower/MonoFix fragments) to compile.
 if [[ "${GXM_COMPILER_STRICT:-0}" == 1 ]]; then
-    test "$failed" -eq 0
+    strict_failed=0
+    for want in "SpriteEffect 3" "SpriteEffect 4" \
+                "ScreenShader 1" "ScreenShader 4" "ScreenShader 9" "ScreenShader 10"; do
+        if ! grep -qP "^${want%% *}\t${want##* }\tok$" "$OUT/compiler-report/coverage.tsv"; then
+            printf 'STRICT: %s does not compile\n' "$want" >&2
+            strict_failed=1
+        fi
+    done
+    test "$strict_failed" -eq 0
 fi
