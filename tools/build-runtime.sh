@@ -4,7 +4,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tools/env.sh"
 TC="$ROOT/external/stardew-toolchain/toolchain"
 DEFAULT_OUT="$ROOT/work/runtime"
-if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then DEFAULT_OUT="$ROOT/work/gxm-native/runtime"; fi
+# Graphics backend selection: TERRARIA_GXM=1 (or RUNTIME_GXM=1) builds the
+# native SceGxm runtime; the default stays vitaGL until the GXM gate passes.
+GXM_RUNTIME=0
+if [ "${TERRARIA_GXM:-0}" = 1 ] || [ "${RUNTIME_GXM:-0}" = 1 ]; then GXM_RUNTIME=1; fi
+if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then DEFAULT_OUT="$ROOT/work/gxm-native/runtime";
+elif [ "$GXM_RUNTIME" = 1 ]; then DEFAULT_OUT="$ROOT/work/gxm-runtime"; fi
 OUT="${RUNTIME_OUTPUT:-$DEFAULT_OUT}"
 mkdir -p "$OUT"
 KUBRIDGE_FLAGS=()
@@ -22,22 +27,12 @@ if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
         "-DTERRARIA_VITAGL_RAM_POOL_MB=\"${RUNTIME_VITAGL_RAM_POOL_MB:-24}\"")
     KUBRIDGE_LIBS=("$stub_dir/libkubridge_stub.a")
 fi
-GRAPHICS=()
-VPK_ARGS=()
-TITLE_ID=TRRA00002
-if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then
-    TITLE_ID=TRRA00005
-    GXM_GENERATED=$(mktemp -d "$OUT/gxm.XXXXXXXX")
-    trap 'rm -rf -- "$GXM_GENERATED"' EXIT
-    bash "$ROOT/tools/extract-gxm-shaders.sh" > "$GXM_GENERATED/shaders.c"
-    GRAPHICS=(-DTERRARIA_GXM_PROBE "$ROOT/launcher/gxm/device.c" "$ROOT/launcher/gxm/pipeline.c"
-        "$ROOT/launcher/gxm/fna3d.c" "$ROOT/launcher/gxm/fna3d-mono.c" "$GXM_GENERATED/shaders.c")
-    VPK_ARGS=(-a "$ROOT/smoke/gxm-vita/SDL-SHADERS-LICENSE.txt=SDL-SHADERS-LICENSE.txt")
-    if [ "${RUNTIME_GXM_XNA_EFFECT:-0}" = 1 ]; then
-        TITLE_ID=TRRA00007
-        MOJO="$ROOT/external/mojoshader-gxm"
-        printf '#define MOJOSHADER_VERSION 0\n#define MOJOSHADER_CHANGESET "Vita GXM effect probe"\n' > "$GXM_GENERATED/mojoshader_version.h"
-        python3 - "$ROOT/work/gxm-effects" >> "$GXM_GENERATED/shaders.c" <<'PY'
+# MojoShader effect support + fixture GXP/DX9 embeddings for the GXM device.
+# Expects GXM_GENERATED to exist and shaders.c to have been generated.
+add_gxm_effect() {
+    local MOJO="$ROOT/external/mojoshader-gxm"
+    printf '#define MOJOSHADER_VERSION 0\n#define MOJOSHADER_CHANGESET "Vita GXM effect probe"\n' > "$GXM_GENERATED/mojoshader_version.h"
+    python3 - "$ROOT/work/gxm-effects" >> "$GXM_GENERATED/shaders.c" <<'PY'
 from pathlib import Path
 import sys
 
@@ -60,25 +55,57 @@ for name, file in [('fragment', 'compiler-report/ScreenShader/10.gxp'), ('dx9', 
     if name.endswith('dx9'):
         print(f'const unsigned {symbol}_size = sizeof({symbol});')
 PY
-        mojo_flags=(-DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO" -I"$GXM_GENERATED")
-        for profile in D3D BYTECODE GLSL GLSL120 GLSLES GLSLES3 ARB1 ARB1_NV METAL SPIRV GLSPIRV; do
-            mojo_flags+=("-DSUPPORT_PROFILE_$profile=0")
-        done
-        for source in mojoshader.c mojoshader_common.c mojoshader_effects.c \
-                      profiles/mojoshader_profile_hlsl.c profiles/mojoshader_profile_common.c; do
-            obj="$GXM_GENERATED/${source##*/}.o"
-            arm-vita-eabi-gcc -O2 -w "${mojo_flags[@]}" -c "$MOJO/$source" -o "$obj"
-            GRAPHICS+=("$obj")
-        done
-        GRAPHICS+=(-DTERRARIA_GXM_XNA_EFFECT -DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO"
-            "$ROOT/launcher/gxm/fna3d-effect.c")
-        VPK_ARGS+=(-a "$MOJO/LICENSE.txt=MOJOSHADER-LICENSE.txt")
+    local mojo_flags=(-DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO" -I"$GXM_GENERATED")
+    local profile
+    for profile in D3D BYTECODE GLSL GLSL120 GLSLES GLSLES3 ARB1 ARB1_NV METAL SPIRV GLSPIRV; do
+        mojo_flags+=("-DSUPPORT_PROFILE_$profile=0")
+    done
+    local source obj
+    for source in mojoshader.c mojoshader_common.c mojoshader_effects.c \
+                  profiles/mojoshader_profile_hlsl.c profiles/mojoshader_profile_common.c; do
+        obj="$GXM_GENERATED/${source##*/}.o"
+        arm-vita-eabi-gcc -O2 -w "${mojo_flags[@]}" -c "$MOJO/$source" -o "$obj"
+        GRAPHICS+=("$obj")
+    done
+    GRAPHICS+=(-DTERRARIA_GXM_XNA_EFFECT -DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO"
+        "$ROOT/launcher/gxm/fna3d-effect.c")
+    VPK_ARGS+=(-a "$MOJO/LICENSE.txt=MOJOSHADER-LICENSE.txt")
+}
+
+GRAPHICS=()
+VPK_ARGS=()
+TITLE_ID=TRRA00002
+if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then
+    TITLE_ID=TRRA00005
+    GXM_GENERATED=$(mktemp -d "$OUT/gxm.XXXXXXXX")
+    trap 'rm -rf -- "$GXM_GENERATED"' EXIT
+    bash "$ROOT/tools/extract-gxm-shaders.sh" > "$GXM_GENERATED/shaders.c"
+    GRAPHICS=(-DTERRARIA_GXM_PROBE "$ROOT/launcher/gxm/device.c" "$ROOT/launcher/gxm/pipeline.c"
+        "$ROOT/launcher/gxm/fna3d.c" "$ROOT/launcher/gxm/fna3d-mono.c" "$GXM_GENERATED/shaders.c")
+    VPK_ARGS=(-a "$ROOT/smoke/gxm-vita/SDL-SHADERS-LICENSE.txt=SDL-SHADERS-LICENSE.txt")
+    if [ "${RUNTIME_GXM_XNA_EFFECT:-0}" = 1 ]; then
+        TITLE_ID=TRRA00007
+        add_gxm_effect
     fi
+elif [ "$GXM_RUNTIME" = 1 ]; then
+    # Native SceGxm runtime: same device/effect stack as the probe, plus
+    # SDL3 (VitaSDK build, GXM video driver) for window/input and FAudio.
+    GXM_GENERATED=$(mktemp -d "$OUT/gxm.XXXXXXXX")
+    trap 'rm -rf -- "$GXM_GENERATED"' EXIT
+    bash "$ROOT/tools/extract-gxm-shaders.sh" > "$GXM_GENERATED/shaders.c"
+    GRAPHICS=(-DTERRARIA_GXM_RUNTIME "$ROOT/launcher/gxm/device.c" "$ROOT/launcher/gxm/pipeline.c"
+        "$ROOT/launcher/gxm/fna3d.c" "$ROOT/launcher/gxm/fna3d-mono.c" "$GXM_GENERATED/shaders.c")
+    VPK_ARGS=(-a "$ROOT/smoke/gxm-vita/SDL-SHADERS-LICENSE.txt=SDL-SHADERS-LICENSE.txt")
+    add_gxm_effect
+    GRAPHICS+=(-Wl,--wrap=SDL_CreateWindow
+        "$TC/launcher/vita_sdl3_table.c.obj" "$TC/launcher/vita_sdl_overrides.c.obj"
+        "$TC/launcher/vita_faudio_table.c.obj"
+        "$VITASDK/arm-vita-eabi/lib/libSDL3.a" -lFAudio)
 elif [ "${RUNTIME_GRAPHICS:-1}" = 1 ]; then
     if [ "${RUNTIME_KUBRIDGE:-0}" = 1 ]; then
         GRAPHICS+=(-Wl,--wrap=gpu_alloc_mapped_aligned_for_gpu)
     fi
-    GRAPHICS+=(-DTERRARIA_GRAPHICS -Wl,--wrap=SDL_CreateWindow -Wl,--wrap=VitaGLGlue_GetProcAddress
+    GRAPHICS+=(-DTERRARIA_GRAPHICS -DTERRARIA_VITAGL -Wl,--wrap=SDL_CreateWindow -Wl,--wrap=VitaGLGlue_GetProcAddress
         -Wl,--wrap=sceIoGetstat -Wl,--wrap=sceAppMgrAppParamGetString
         -Wl,--wrap=FNA3D_CreateDevice -Wl,--wrap=FNA3D_ResetBackbuffer
         -Wl,--wrap=VitaGLGlue_SwapWindow -Wl,--wrap=sceDisplaySetFrameBuf
@@ -134,10 +161,10 @@ arm-vita-eabi-gcc -O2 -g -Wall -Wextra -Wl,-q -Wl,-Map,"$OUT/launcher.map" \
 if [ "${RUNTIME_MIXED_AOT:-0}" = 1 ]; then
     python3 "$ROOT/tools/verify-arm-aot-branches.py" "$OUT/launcher.elf"
 fi
-if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then
+if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ] || [ "$GXM_RUNTIME" = 1 ]; then
     symbols=$(arm-vita-eabi-nm "$OUT/launcher.elf")
     if ! grep -qE ' [Tt] sceGxmDraw$' <<< "$symbols" || grep -qE ' [Tt] (vgl[A-Z]|gl[A-Z]|egl[A-Z])' <<< "$symbols"; then
-        echo 'ERROR: expected SceGxm and no OpenGL implementation in the Mono probe' >&2
+        echo 'ERROR: expected SceGxm and no OpenGL implementation in the GXM build' >&2
         exit 1
     fi
 fi

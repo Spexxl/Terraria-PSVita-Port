@@ -1,9 +1,21 @@
 #include "fna3d.h"
 
 #include <errno.h>
+#include <psp2/kernel/clib.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* The first device error wins and is logged once with the failing entry
+ * point, so unsupported game paths fail loudly instead of drawing garbage. */
+#define FAIL_TO(code) do { \
+    int was_ = d->error; \
+    int code_ = (code); \
+    if (code_ && !was_) { \
+        d->error = code_; \
+        sceClibPrintf("GXM FNA3D ERROR %s: %d\n", __func__, code_); \
+    } \
+} while (0)
 
 _Static_assert(sizeof(FNA3D_PresentationParameters) == 40, "FNA3D ARM presentation layout");
 _Static_assert(offsetof(FNA3D_PresentationParameters, depth) == 24, "FNA3D ARM depth offset");
@@ -49,6 +61,7 @@ struct FNA3D_Device {
     FNA3D_Renderbuffer *renderbuffers;
     int32_t backbuffer_depth_format;
     int error;
+    bool error_logged;
     bool scene;
     uint64_t frame;
     FNA3D_Buffer *buffers, *vertices;
@@ -78,7 +91,7 @@ static bool begin(FNA3D_Device *d)
 {
     if (d->error) return false;
     if (!d->scene) {
-        d->error = gxm_begin(d->graphics, d->target, d->depth);
+        FAIL_TO(d->error = gxm_begin(d->graphics, d->target, d->depth));
         d->scene = d->error == 0;
     }
     return d->scene;
@@ -88,7 +101,7 @@ static bool end(FNA3D_Device *d)
 {
     if (d->error) return false;
     if (d->scene) {
-        d->error = gxm_end(d->graphics);
+        FAIL_TO(d->error = gxm_end(d->graphics));
         if (!d->error) d->scene = false;
     }
     return d->error == 0;
@@ -157,7 +170,7 @@ FNA3D_Texture *FNA3D_CreateTexture2D(FNA3D_Device *d, int32_t format, int32_t w,
 {
     if (d->error) return NULL;
     if (format != FNA3D_COLOR || levels != 1 || w <= 0 || h <= 0) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
         return NULL;
     }
     FNA3D_Texture *texture = NULL;
@@ -171,7 +184,7 @@ void FNA3D_SetTextureData2D(FNA3D_Device *d, FNA3D_Texture *texture, int32_t x,
 {
     if (d->error) return;
     if (level != 0 || x < 0 || y < 0 || w <= 0 || h <= 0 || length < 0) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     d->error = gxm_upload_texture(d->graphics, texture, x, y, w, h, data, length);
@@ -197,7 +210,7 @@ void FNA3D_SetRenderTargets(FNA3D_Device *d, const FNA3D_RenderTargetBinding *ta
                    !targets->texture || targets->color_buffer)) ||
         (bound && (!bound->depth || bound->format != depth_format)) ||
         (!bound && depth_format != FNA3D_DEPTH_NONE)) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
         return;
     }
     /* Without an explicit buffer the backbuffer uses the presentation depth. */
@@ -216,7 +229,7 @@ void FNA3D_ResolveTarget(FNA3D_Device *d, const FNA3D_RenderTargetBinding *targe
     if (d->error) return;
     /* Single-sample surfaces already live in texture memory. */
     if (!target || target->type || target->levels != 1 || target->samples || !target->texture) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
     }
 }
 
@@ -224,7 +237,7 @@ void FNA3D_Clear(FNA3D_Device *d, int32_t options, const float color[4], float d
 {
     if (d->error || !options) return;
     if (options & ~(FNA3D_CLEAR_TARGET | FNA3D_CLEAR_DEPTH | FNA3D_CLEAR_STENCIL)) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
         return;
     }
     /* Depth clears rewrite surface memory, so they must run before the scene
@@ -246,8 +259,14 @@ void FNA3D_Clear(FNA3D_Device *d, int32_t options, const float color[4], float d
 void FNA3D_SwapBuffers(FNA3D_Device *d, const void *source, const void *destination, void *window)
 {
     (void)window;
-    if (d->error) return;
-    if (source || destination || d->target) { d->error = -ENOTSUP; return; }
+    if (d->error) {
+        if (!d->error_logged) {
+            d->error_logged = true;
+            sceClibPrintf("GXM FNA3D ERROR sticky %d at swap\n", d->error);
+        }
+        return;
+    }
+    if (source || destination || d->target) { FAIL_TO(-ENOTSUP); return; }
     if (end(d)) d->error = gxm_present(d->graphics);
     if (!d->error) {
         ++d->frame;
@@ -259,8 +278,8 @@ void FNA3D_SwapBuffers(FNA3D_Device *d, const void *source, const void *destinat
 static BufferStorage *make_storage(FNA3D_Device *d, unsigned size)
 {
     BufferStorage *storage = calloc(1, sizeof(*storage));
-    if (!storage) { d->error = -ENOMEM; return NULL; }
-    d->error = gxm_buffer_create(&storage->gpu, size);
+    if (!storage) { FAIL_TO(-ENOMEM); return NULL; }
+    FAIL_TO(d->error = gxm_buffer_create(&storage->gpu, size));
     if (d->error) { free(storage); return NULL; }
     return storage;
 }
@@ -268,9 +287,9 @@ static BufferStorage *make_storage(FNA3D_Device *d, unsigned size)
 static FNA3D_Buffer *make_buffer(FNA3D_Device *d, int32_t size, bool index)
 {
     if (d->error) return NULL;
-    if (size <= 0) { d->error = -EINVAL; return NULL; }
+    if (size <= 0) { FAIL_TO(-EINVAL); return NULL; }
     FNA3D_Buffer *buffer = calloc(1, sizeof(*buffer));
-    if (!buffer) { d->error = -ENOMEM; return NULL; }
+    if (!buffer) { FAIL_TO(-ENOMEM); return NULL; }
     buffer->storage = make_storage(d, size);
     if (!buffer->storage) { free(buffer); return NULL; }
     buffer->size = size;
@@ -322,11 +341,11 @@ static void upload_buffer(FNA3D_Device *d, FNA3D_Buffer *b, bool index, int32_t 
 {
     if (d->error || !count) return;
     if (!b || b->index != index || !data || offset < 0 || count < 0 || size <= 0 || stride < size) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     uint64_t write_end = (uint64_t)offset + (uint64_t)(count - 1) * stride + size;
-    if (write_end > b->size) { d->error = -EINVAL; return; }
+    if (write_end > b->size) { FAIL_TO(-EINVAL); return; }
     bool overlaps = (unsigned)offset < b->storage->read_end && write_end > b->storage->read_begin;
     /* A submitted draw keeps its storage until gxm_present fences the GPU. */
     if (b->storage->last_draw == d->frame && (overlaps || options == FNA3D_SETDATA_DISCARD)) {
@@ -362,11 +381,11 @@ static void read_buffer(FNA3D_Device *d, FNA3D_Buffer *b, bool index, int32_t of
 {
     if (d->error || !count) return;
     if (!b || b->index != index || !data || offset < 0 || count < 0 || size <= 0 || stride < size) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     uint64_t read_end = (uint64_t)offset + (uint64_t)(count - 1) * stride + size;
-    if (read_end > b->size) { d->error = -EINVAL; return; }
+    if (read_end > b->size) { FAIL_TO(-EINVAL); return; }
     const uint8_t *source = (const uint8_t *)gxm_buffer_data(b->storage->gpu) + offset;
     if (size == stride) memcpy(data, source, (size_t)count * size);
     else for (int32_t i = 0; i < count; ++i) {
@@ -396,7 +415,7 @@ void FNA3D_ApplyVertexBufferBindings(FNA3D_Device *d, const FNA3D_VertexBufferBi
     if (count != 1 || !bindings || !bindings->buffer || bindings->buffer->index || bindings->frequency ||
         bindings->vertex_offset < 0 || bindings->declaration.stride != 24 ||
         bindings->declaration.element_count != 3 || !bindings->declaration.elements) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
         return;
     }
     unsigned fields = 0;
@@ -407,7 +426,7 @@ void FNA3D_ApplyVertexBufferBindings(FNA3D_Device *d, const FNA3D_VertexBufferBi
         if (e->usage == 1 && e->format == 4 && e->offset == 12) fields |= 2;
         if (e->usage == 2 && e->format == 1 && e->offset == 16) fields |= 4;
     }
-    if (fields != 7) { d->error = -ENOTSUP; return; }
+    if (fields != 7) { FAIL_TO(-ENOTSUP); return; }
     d->vertex_offset = bindings->vertex_offset;
     d->vertices = bindings->buffer;
 }
@@ -419,7 +438,7 @@ void FNA3D_VerifySampler(FNA3D_Device *d, int32_t slot, FNA3D_Texture *texture, 
 {
     if (d->error) return;
     if (slot != 0) {
-        if (texture) d->error = -ENOTSUP;
+        if (texture) FAIL_TO(-ENOTSUP);
         return;
     }
     d->sampled = texture;
@@ -446,7 +465,7 @@ void FNA3D_SetViewport(FNA3D_Device *d, const FNA3D_Viewport *viewport)
     if (d->error) return;
     if (!viewport || viewport->x < 0 || viewport->y < 0 || viewport->width <= 0 || viewport->height <= 0 ||
         viewport->min_depth < 0 || viewport->max_depth > 1 || viewport->max_depth < viewport->min_depth) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     d->error = gxm_set_viewport(d->graphics, (float)viewport->x, (float)viewport->y,
@@ -458,7 +477,7 @@ void FNA3D_SetScissorRect(FNA3D_Device *d, const FNA3D_Rectangle *rect)
 {
     if (d->error) return;
     if (!rect || rect->x < 0 || rect->y < 0 || rect->width < 0 || rect->height < 0) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     d->error = gxm_set_scissor_rect(d->graphics, rect->x, rect->y, rect->width, rect->height);
@@ -469,7 +488,7 @@ void FNA3D_ApplyRasterizerState(FNA3D_Device *d, const FNA3D_RasterizerState *st
     if (d->error) return;
     if (!state || state->fill_mode < 0 || state->fill_mode > 1 || state->cull_mode < 0 ||
         state->cull_mode > 2 || state->scissor_enable > 1 || state->multi_sample_aa > 1) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     GxmRasterizerState native = {
@@ -493,7 +512,7 @@ void FNA3D_SetDepthStencilState(FNA3D_Device *d, const FNA3D_DepthStencilState *
         !valid_stencil_op(state->stencil_fail) || !valid_stencil_op(state->stencil_depth_fail) ||
         !valid_stencil_op(state->stencil_pass) || !valid_stencil_op(state->ccw_stencil_fail) ||
         !valid_stencil_op(state->ccw_stencil_depth_fail) || !valid_stencil_op(state->ccw_stencil_pass)) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     GxmDepthStencilState native = {
@@ -544,7 +563,7 @@ void FNA3D_ResetBackbuffer(FNA3D_Device *d, const FNA3D_PresentationParameters *
     if (!parameters || parameters->width != GXM_SCREEN_WIDTH ||
         parameters->height != GXM_SCREEN_HEIGHT || parameters->format != FNA3D_COLOR ||
         parameters->samples != 0 || parameters->depth != d->backbuffer_depth_format) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
     }
 }
 
@@ -586,7 +605,7 @@ void FNA3D_SetTextureName(FNA3D_Device *d, FNA3D_Texture *texture, const char *t
 static FNA3D_Renderbuffer *make_renderbuffer(FNA3D_Device *d, bool depth, int32_t format)
 {
     FNA3D_Renderbuffer *rb = calloc(1, sizeof(*rb));
-    if (!rb) { d->error = -ENOMEM; return NULL; }
+    if (!rb) { FAIL_TO(-ENOMEM); return NULL; }
     rb->depth = depth;
     rb->format = format;
     rb->next = d->renderbuffers;
@@ -599,7 +618,7 @@ FNA3D_Renderbuffer *FNA3D_GenDepthStencilRenderbuffer(FNA3D_Device *d, int32_t w
 {
     if (d->error) return NULL;
     if (width <= 0 || height <= 0 || samples != 0 || format < 1 || format > 3) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
         return NULL;
     }
     FNA3D_Renderbuffer *rb = make_renderbuffer(d, true, format);
@@ -618,7 +637,7 @@ FNA3D_Renderbuffer *FNA3D_GenColorRenderbuffer(FNA3D_Device *d, int32_t width, i
 {
     if (d->error) return NULL;
     if (width <= 0 || height <= 0 || format != FNA3D_COLOR || samples != 0 || !texture) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
         return NULL;
     }
     FNA3D_Renderbuffer *rb = make_renderbuffer(d, false, format);
@@ -648,14 +667,14 @@ void FNA3D_SetBlendState(FNA3D_Device *d, const FNA3D_BlendState *s)
     if (d->error) return;
     if (!s || s->write_mask[0] != ALL_CHANNELS || s->color_function != ADD || s->alpha_function != ADD ||
         s->color_source != s->alpha_source || s->color_dest != s->alpha_dest) {
-        d->error = -ENOTSUP;
+        FAIL_TO(-ENOTSUP);
         return;
     }
     if (s->color_source == ONE && s->color_dest == ZERO) d->blend = GXM_BLEND_OPAQUE;
     else if (s->color_source == ONE && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_PREMULTIPLIED;
     else if (s->color_source == SOURCE_ALPHA && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_NONPREMULTIPLIED;
     else if (s->color_source == SOURCE_ALPHA && s->color_dest == ONE) d->blend = GXM_BLEND_ADDITIVE;
-    else d->error = -ENOTSUP;
+    else FAIL_TO(-ENOTSUP);
 }
 
 uint8_t FNA3D_SupportsNoOverwrite(FNA3D_Device *d) { (void)d; return 1; }
@@ -677,16 +696,16 @@ void FNA3D_DrawIndexedPrimitives(FNA3D_Device *d, int32_t primitive, int32_t bas
         offset < 0 || first_vertex < 0 || vertices <= 0 || start_index < 0 || triangles < 0 ||
         (offset + first_vertex + vertices) * 24 > d->vertices->size ||
         ((int64_t)start_index + (int64_t)triangles * 3) * 2 > indices->size) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     if (!begin(d)) return;
     BufferStorage *vertex = d->vertices->storage;
     BufferStorage *index = indices->storage;
-    d->error = gxm_draw_packed_indexed(d->graphics, d->sampled, vertex->gpu, offset * 24,
+    FAIL_TO(d->error = gxm_draw_packed_indexed(d->graphics, d->sampled, vertex->gpu, offset * 24,
                                        index->gpu, (unsigned)start_index * 2, (unsigned)triangles * 3,
                                        d->has_effect ? d->effect_color : NULL,
-                                       d->has_transform ? d->effect_transform : NULL, d->blend);
+                                       d->has_transform ? d->effect_transform : NULL, d->blend));
     if (!d->error) {
         mark_read(vertex, d->frame, (offset + first_vertex) * 24, (offset + first_vertex + vertices) * 24);
         mark_read(index, d->frame, (unsigned)start_index * 2, ((unsigned)start_index + (unsigned)triangles * 3) * 2);
@@ -711,15 +730,15 @@ void FNA3D_DrawPrimitives(FNA3D_Device *d, int32_t primitive, int32_t vertex_sta
     int64_t offset = (int64_t)d->vertex_offset + vertex_start;
     if (needed < 0 || !d->vertices || offset < 0 || vertex_start < 0 || primitives < 0 ||
         (offset + needed) * 24 > d->vertices->size) {
-        d->error = -EINVAL;
+        FAIL_TO(-EINVAL);
         return;
     }
     if (!begin(d)) return;
     BufferStorage *vertex = d->vertices->storage;
-    d->error = gxm_draw_packed(d->graphics, d->sampled, vertex->gpu, (unsigned)(offset * 24),
+    FAIL_TO(d->error = gxm_draw_packed(d->graphics, d->sampled, vertex->gpu, (unsigned)(offset * 24),
                                primitive, (unsigned)offset, (unsigned)primitives,
                                d->has_effect ? d->effect_color : NULL,
-                               d->has_transform ? d->effect_transform : NULL, d->blend);
+                               d->has_transform ? d->effect_transform : NULL, d->blend));
     if (!d->error) mark_read(vertex, d->frame, (unsigned)(offset * 24), (unsigned)((offset + needed) * 24));
 }
 
@@ -738,7 +757,7 @@ void FNA3D_DrawInstancedPrimitives(FNA3D_Device *d, int32_t primitive, int32_t b
     (void)indices;
     (void)index_size;
     /* FNA3D_SupportsHardwareInstancing reports 0, so managed code refuses first. */
-    if (!d->error) d->error = -ENOTSUP;
+    if (!d->error) FAIL_TO(-ENOTSUP);
 }
 
 void gxm_fna_draw_sprites(FNA3D_Device *d, const FNA3D_Texture *texture,
@@ -753,7 +772,7 @@ int gxm_fna_error(const FNA3D_Device *d) { return d->error; }
 void gxm_fna_store_effect(FNA3D_Device *d, const float *color, int error)
 {
     if (d->error) return;
-    d->error = error;
+    FAIL_TO(d->error = error);
     d->has_effect = color != NULL;
     if (color) memcpy(d->effect_color, color, sizeof(d->effect_color));
 }

@@ -20,25 +20,27 @@
 #define TERRARIA_HEAP_MIB 304
 #endif
 
-#ifdef TERRARIA_GXM_PROBE
+#if defined(TERRARIA_GXM_PROBE) || defined(TERRARIA_GXM_RUNTIME)
 void vita_register_gxm_fna3d(void);
 #endif
 unsigned int _newlib_heap_size_user = TERRARIA_HEAP_MIB * 1024 * 1024;
 unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 static SceUID log_fd = -1;
 
-#ifdef TERRARIA_GRAPHICS
+#if defined(TERRARIA_GRAPHICS) || defined(TERRARIA_GXM_RUNTIME)
 #include <SDL3/SDL.h>
+#ifdef TERRARIA_VITAGL
 #include <vitaGL.h>
-extern const unsigned char vita_sdl3_symbols[];
 extern const unsigned char vita_fna3d_symbols[];
-extern const unsigned char vita_faudio_symbols[];
-extern const char *vita_sdl_base_path;
 static int trace_graphics;
 static int profile_memory;
 static unsigned blit_calls;
 static unsigned blit_skipped;
 static SceUInt64 blit_us;
+#endif
+extern const unsigned char vita_sdl3_symbols[];
+extern const unsigned char vita_faudio_symbols[];
+extern const char *vita_sdl_base_path;
 #endif
 
 static void output(const char *message)
@@ -48,7 +50,7 @@ static void output(const char *message)
     if (log_fd >= 0) sceIoWrite(log_fd, message, strlen(message));
 }
 
-#if defined(TERRARIA_GRAPHICS) && defined(TERRARIA_KUBRIDGE)
+#if defined(TERRARIA_VITAGL) && defined(TERRARIA_KUBRIDGE)
 void *__real_gpu_alloc_mapped_aligned_for_gpu(size_t alignment, size_t size);
 
 void *__wrap_gpu_alloc_mapped_aligned_for_gpu(size_t alignment, size_t size)
@@ -102,7 +104,7 @@ static int launch_probe(void)
 }
 #endif
 
-#ifdef TERRARIA_GRAPHICS
+#if defined(TERRARIA_GRAPHICS) || defined(TERRARIA_GXM_RUNTIME)
 SDL_Window *__real_SDL_CreateWindow(const char *, int, int, SDL_WindowFlags);
 
 SDL_Window *__wrap_SDL_CreateWindow(const char *title, int width, int height, SDL_WindowFlags flags)
@@ -115,6 +117,7 @@ SDL_Window *__wrap_SDL_CreateWindow(const char *title, int width, int height, SD
     return __real_SDL_CreateWindow(title, 960, 544, flags);
 }
 
+#ifdef TERRARIA_VITAGL
 typedef struct {
     int width;
     int height;
@@ -309,7 +312,8 @@ int __wrap_sceAppMgrAppParamGetString(int pid, int param, char *value, SceSize s
     if (size) value[size - 1] = '\0';
     return result;
 }
-#endif
+#endif /* TERRARIA_VITAGL */
+#endif /* TERRARIA_GRAPHICS || TERRARIA_GXM_RUNTIME */
 
 static void mono_print(const char *message, int stream)
 {
@@ -393,10 +397,14 @@ int main(void)
     mono_install_unhandled_exception_hook(unhandled, NULL);
     mono_threads_set_default_stacksize(2 * 1024 * 1024);
     vita_native_install();
-#ifdef TERRARIA_GXM_PROBE
+#if defined(TERRARIA_GXM_PROBE) || defined(TERRARIA_GXM_RUNTIME)
     vita_register_gxm_fna3d();
 #endif
-#ifdef TERRARIA_GRAPHICS
+#ifdef TERRARIA_GXM_RUNTIME
+    output("Terraria Vita: graphics backend SceGxm (TERRARIA_GXM build)\n");
+#endif
+#if defined(TERRARIA_GRAPHICS) || defined(TERRARIA_GXM_RUNTIME)
+#ifdef TERRARIA_VITAGL
     trace_graphics = access(DATA "/trace-graphics", F_OK) == 0;
     profile_memory = access(DATA "/profile-frames", F_OK) == 0;
 #ifdef TERRARIA_KUBRIDGE
@@ -404,9 +412,10 @@ int main(void)
 #else
     SDL_SetHint("FNA3D_VITAGL_RAM_POOL_MB", "8");
 #endif
+    vita_native_register_library("FNA3D", vita_fna3d_symbols);
+#endif
     vita_sdl_base_path = DATA "/";
     vita_native_register_library("SDL3", vita_sdl3_symbols);
-    vita_native_register_library("FNA3D", vita_fna3d_symbols);
     vita_native_register_library("FAudio", vita_faudio_symbols);
 #endif
     mono_set_dirs(DATA "/mono", DATA "/etc");

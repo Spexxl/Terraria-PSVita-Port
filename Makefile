@@ -1,8 +1,8 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: smoke-gxm-native test-gxm-native test-gxm-managed test-gxm-compiled-effect test-gxm-managed-effect inspect-gxm-effects probe-gxm-compiler clean-gxm
-.PHONY: help setup check smoke smoke-gxm fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed runtime-vpk vita3k-game vita3k-mono-probe clean
+.PHONY: smoke-gxm-native test-gxm-native test-gxm-managed test-gxm-compiled-effect test-gxm-managed-effect test-gxm-oracle inspect-gxm-effects probe-gxm-compiler clean-gxm
+.PHONY: help setup check smoke smoke-gxm fetch-reference fetch-toolchain fetch-firmware install-firmware install-virtual vita3k vita3k-virtual vita3k-stop vita3k-screenshot builder-help extract decompile build-managed rebuild-managed build-vita-managed rebuild-vita-managed test-vita-managed aot-managed runtime-vpk runtime-gxm-vpk vita3k-game vita3k-mono-probe clean
 
 help:
 	@printf '%s\n' \
@@ -19,6 +19,7 @@ help:
 	  '  make probe-gxm-compiler  measure GXP compiler coverage for the extracted effects' \
 	  '  make test-gxm-compiled-effect draw the compiled ScreenShader stage in Vita3K' \
 	  '  make test-gxm-managed-effect apply the original ScreenShader effect from Mono' \
+	  '  make test-gxm-oracle        compare Vita3K GXM output vs host oracle (ORACLE_CASE, ORACLE_TOLERANCE)' \
 	  '  make clean-gxm         remove GXM builds and test captures' \
 	  '  make builder-help      show the Phase 1 builder options' \
 	  '  make extract           extract embedded DLLs/resources from Terraria.exe' \
@@ -30,6 +31,7 @@ help:
 	  '  make test-vita-managed     check Vita services using host Mono (after build)' \
 	  '  make aot-managed           full AOT + ARM objects for FNA/ReLogic/Terraria' \
 	  '  make runtime-vpk          build the local Mono/FNA Vita launcher' \
+	  '  make runtime-gxm-vpk      build the runtime with the native SceGxm backend (TERRARIA_GXM=1)' \
 	  '  make vita3k-game          stage and run the built game in isolated Vita3K' \
 	  '  make vita3k-mono-probe    verify Mono and managed file IO in Vita3K' \
 	  '  make fetch-reference   clone the decompiled reference source' \
@@ -73,6 +75,12 @@ test-gxm-compiled-effect:
 test-gxm-managed-effect:
 	bash smoke/gxm-vita/test-native.sh --managed-effect
 
+ORACLE_CASE ?= SpriteEffect
+ORACLE_TOLERANCE ?= 4
+
+test-gxm-oracle:
+	bash tools/gxm-ab-oracle.sh --case $(ORACLE_CASE) --tolerance $(ORACLE_TOLERANCE)
+
 inspect-gxm-effects:
 	bash tools/gxm-effects/inspect-effects.sh
 
@@ -108,6 +116,9 @@ aot-managed:
 
 runtime-vpk:
 	bash tools/build-runtime.sh
+
+runtime-gxm-vpk:
+	TERRARIA_GXM=1 bash tools/build-runtime.sh
 
 vita3k-game: runtime-vpk
 	python3 tools/stage-vita3k.py
