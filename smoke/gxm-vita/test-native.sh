@@ -131,6 +131,9 @@ if sys.argv[2] == 'vita3k-mono.png':
 if sys.argv[2] == 'vita3k-mono-effect.png':
     expected[(0.53, 0.81)] = (32, 184, 215)
     expected[(0.51, 0.81)] = (64, 128, 191)
+    expected[(0.182, 0.275)] = (0, 0, 0)
+    expected[(0.155, 0.317)] = (255, 255, 255)
+    expected[(0.129, 0.191)] = (255, 255, 255)
 for (x, y), color in expected.items():
     i = (int(y * height) * width + int(x * width)) * 3
     sample = tuple(pixels[i:i + 3])

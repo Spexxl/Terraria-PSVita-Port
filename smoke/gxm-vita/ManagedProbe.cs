@@ -76,6 +76,21 @@ internal static unsafe class ManagedProbe
         FNA3D_ApplyEffect(device, effect, 0, ref changes);
     }
 
+    private static void ApplySpriteAffine(IntPtr device, IntPtr effect, IntPtr data,
+                                          float a00, float a01, float a02, float a10, float a11, float a12)
+    {
+        /* Pixel-space affine A, then pixels to NDC, as DX9 rows c0..c3. */
+        float* rows = stackalloc float[16] {
+            2f * a00 / 960, 2f * a01 / 960, 0, 2f * a02 / 960 - 1,
+            -2f * a10 / 544, -2f * a11 / 544, 0, 1 - 2f * a12 / 544,
+            0, 0, 1, 0, 0, 0, 0, 1,
+        };
+        MOJOSHADER_effectSetRawValueName(data, "MatrixTransform", rows, 0, 16 * sizeof(float));
+        var changes = new EffectChanges();
+        FNA3D_ApplyEffect(device, effect, 0, ref changes);
+        if (changes.RenderCount != 2) throw new InvalidOperationException("SpriteEffect did not set both shader stages");
+    }
+
     private static void ApplySprite(IntPtr device, IntPtr effect, IntPtr data, float translation)
     {
         float* rows = stackalloc float[16] {
@@ -440,6 +455,16 @@ internal static unsafe class ManagedProbe
                 ApplySprite(device, sprite, spriteData, -96);
                 FNA3D_SetBlendState(device, ref alphaBlend);
                 DrawQuad(device, vertices, indices, 600, 420, 510, 0x80787800, 9, 2);
+                /* Full SpriteEffect: general affine (45-degree rotation about
+                 * the quad centre) over the 2x2 atlas texture. */
+                const float cos45 = 0.70710678f, sin45 = 0.70710678f;
+                ApplySpriteAffine(device, sprite, spriteData,
+                                  cos45, -sin45, 104f * (1 - cos45) + sin45 * 104f,
+                                  sin45, cos45, 104f * (1 - cos45) - sin45 * 104f);
+                FNA3D_VerifySampler(device, 0, samplerTexture, ref pointClamp);
+                FNA3D_SetBlendState(device, ref opaque);
+                DrawQuadSized(device, vertices, indices, 24, 24, 160, 160, uint.MaxValue, 13, 0);
+                FNA3D_VerifySampler(device, 0, texture, ref pointClamp);
 #endif
                 if (i == 7)
                 {
