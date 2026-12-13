@@ -37,8 +37,21 @@ TileShader:   0/45 stages compile
 The single stage that compiles is ScreenShader stage 10 (`MonoFix`),
 which is just `output = uniforms_float4[0]` plus a preshader.
 
-Diagnostics for the priority stages (with `spirv-opt -O`) cluster into
-three shacc typed-path limitations:
+Four tracked adapter patches are applied by `probe-compiler.sh` from
+`tools/gxm-effects/patches/` (one per commit): separate image/sampler
+registration (001), float4 literal constants (002), `float4[N]`
+uniform arrays (003) and per-lane `OpCompositeInsert` (004). None of
+them regressed the baseline; each moved the priority stages further
+down the typed path. Current diagnostics (with `spirv-opt -O`):
+
+- SpriteEffect 3 (vertex): reaches USSE lowering, fails with
+  `typed vertex varying semantic is unknown`.
+- SpriteEffect 4 / ScreenShader 1: reach the generic arithmetic
+  lowering, which rejects samplers outright.
+- ScreenShader 4: same generic-sampler wall.
+- ScreenShader 9: fails FMul operand resolution in the adapter.
+
+The original three limitations behind those diagnostics:
 
 1. `multiple varying stores are not supported yet` (vertex backend):
    SpriteEffect vertex writes position (four dot products), a color
@@ -90,11 +103,27 @@ stage-10 GXP bound directly as the clear fragment program.
 3. **Patches to the shacc typed path**, persisted as tracked patch
    files under `tools/gxm-effects/patches/` and applied by
    `probe-compiler.sh` (the `external/open-shacccg-gxm` checkout is
-   gitignored). Priority order by blocker: struct-input loads in the
-   SPIRV-Cross adapter, scalar/`float3` uniforms, then multiple
-   vertex varying stores. Re-measure with `make probe-gxm-compiler`
-   after each patch; run with `GXM_COMPILER_STRICT=1` once the
-   priority stages (SpriteEffect 3/4, ScreenShader 1/4/9/10) compile.
+   gitignored). Patches 001-004 above cover the adapter side
+   (separate samplers, float4 literals, float4 uniform arrays,
+   per-lane inserts). Two walls remain, and both need new
+   oracle-validated profiles rather than relaxations:
+
+   - Fragment: the generic arithmetic path rejects samplers, and
+     `compile_fragment_arithmetic_machine` has no sampler interface
+     to configure a texture unit with. Supporting
+     sample-plus-arithmetic requires a new profile whose GXP image
+     layout (texcoord attribute, texunit flags, sampler parameter)
+     matches Sony's allocator; the existing `TextureTint2D` profile
+     only covers uniform tint with texcoord at attribute 0.
+   - Vertex: varyings need known semantics, but glslang drops the
+     HLSL `: COLOR0`/`: TEXCOORD0` annotations (only `Location`
+     survives, with MojoShader names like `m_v0`/`m_oD0`), and the
+     generic profile emits exactly one varying. SpriteEffect needs
+     COLOR + TEXCOORD plus a dot-product-composed position.
+
+   Re-measure with `make probe-gxm-compiler` after each patch.
+   `GXM_COMPILER_STRICT=1` fails unless the priority stages
+   (SpriteEffect 3/4, ScreenShader 1/4/9/10) all compile.
 
 Until a stage compiles or has an equivalent, `FNA3D_ApplyEffect`
 rejects it with `ENOTSUP` instead of drawing garbage: the game would
