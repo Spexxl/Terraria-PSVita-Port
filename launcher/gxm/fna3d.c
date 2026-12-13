@@ -285,14 +285,14 @@ void FNA3D_Clear(FNA3D_Device *d, int32_t options, const float color[4], float d
         FAIL_TO(-ENOTSUP);
         return;
     }
-    /* Depth clears rewrite surface memory, so they must run before the scene
-     * begins. A mid-scene depth clear is skipped rather than stalling play. */
+    /* Background values apply when the next scene begins. Mid-scene
+     * depth/stencil clears remain outside this scene-load path. */
     if ((options & FNA3D_CLEAR_DEPTH) && d->depth && !d->scene) {
-        FAIL_TO(d->error = gxm_depth_stencil_clear(d->graphics, d->depth, depth, (options & FNA3D_CLEAR_STENCIL) != 0));
+        FAIL_TO(d->error = gxm_depth_stencil_clear(d->depth, depth, (options & FNA3D_CLEAR_STENCIL) != 0));
         if (d->error) return;
     } else if ((options & FNA3D_CLEAR_STENCIL) && d->depth && !d->scene &&
                gxm_depth_stencil_format(d->depth) != 1) {
-        FAIL_TO(d->error = gxm_depth_stencil_clear(d->graphics, d->depth, 1.0f, true));
+        FAIL_TO(d->error = gxm_depth_stencil_clear(d->depth, 1.0f, true));
         if (d->error) return;
     }
     (void)stencil;

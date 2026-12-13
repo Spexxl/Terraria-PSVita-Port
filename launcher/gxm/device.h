@@ -61,7 +61,7 @@ int gxm_depth_stencil_create(GxmDepthStencil **depth, unsigned width, unsigned h
 bool gxm_depth_stencil_in_use(const GxmDevice *device, const GxmDepthStencil *depth);
 void gxm_depth_stencil_destroy(GxmDevice *device, GxmDepthStencil *depth);
 int gxm_depth_stencil_format(const GxmDepthStencil *depth);
-int gxm_depth_stencil_clear(GxmDevice *device, GxmDepthStencil *depth, float value, bool stencil);
+int gxm_depth_stencil_clear(GxmDepthStencil *depth, float value, bool stencil);
 int gxm_texture_set_sampler(GxmTexture *texture, int filter, int address_u, int address_v,
                             int address_w, float lod_bias, int max_anisotropy, int max_mip_level);
 int gxm_set_viewport(GxmDevice *device, float x, float y, float width, float height,

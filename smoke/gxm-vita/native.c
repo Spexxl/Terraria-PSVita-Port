@@ -32,6 +32,7 @@ int main(void)
     const GxmSprite premultiplied_quad = {64, 0, 64, 64, 0, 0, 1, 1, 1, 1, 1, 1};
     const GxmSprite restore_blue = {64, 0, 64, 64, 0, 0, 1, 1, 0, 0, 200.0f / 255, 1};
     const float backdrop[] = {20.0f / 255, 20.0f / 255, 20.0f / 255, 1};
+    const GxmSprite depth_zero_quad = {780, 350, 80, 80, 0, 0, 1, 1, 1, 1, 1, 1};
     const GxmSprite red_left = {0, 0, 200, 100, 0, 0, 1, 1, 1, 0, 0, 1};
     const GxmSprite green_left = {0, 0, 200, 100, 0, 0, 1, 1, 0, 1, 0, 1};
     const GxmSprite red_right = {220, 0, 200, 100, 0, 0, 1, 1, 1, 0, 0, 1};
@@ -100,7 +101,12 @@ int main(void)
     for (unsigned frame = 0; frame < 8; ++frame) {
         step = "first backbuffer scene";
         FNA3D_SetViewport(device, &full_viewport);
-        FNA3D_Clear(device, FNA3D_CLEAR_TARGET, backdrop, 1, 0);
+        FNA3D_Clear(device, FNA3D_CLEAR_TARGET | FNA3D_CLEAR_DEPTH, backdrop, 0, 0);
+        /* A later clear to 1 must not change the first scene's depth load.
+         * With Less, a sprite at depth 0 stays clipped by depth 0 here. */
+        FNA3D_SetDepthStencilState(device, &depth_less);
+        gxm_fna_draw_sprites(device, white, &depth_zero_quad, 1, GXM_BLEND_OPAQUE);
+        FNA3D_SetDepthStencilState(device, &depth_off);
         if ((rc = gxm_fna_error(device)) < 0) goto done;
         step = "offscreen scene";
         FNA3D_SetRenderTargets(device, &binding, 1, offscreen_depth, 1, 0);

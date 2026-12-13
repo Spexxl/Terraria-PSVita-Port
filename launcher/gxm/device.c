@@ -372,6 +372,7 @@ int gxm_depth_stencil_create(GxmDepthStencil **depth, unsigned width, unsigned h
                                        SCE_GXM_DEPTH_STENCIL_SURFACE_LINEAR, width,
                                        ds->pixels.data, ds->pixels.data);
     if (rc < 0) { release(&ds->pixels); free(ds); return rc; }
+    sceGxmDepthStencilSurfaceSetForceLoadMode(&ds->surface, SCE_GXM_DEPTH_STENCIL_FORCE_LOAD_DISABLED);
     sceGxmDepthStencilSurfaceSetBackgroundDepth(&ds->surface, 1.0f);
     *depth = ds;
     return 0;
@@ -387,27 +388,17 @@ void gxm_depth_stencil_destroy(GxmDevice *d, GxmDepthStencil *depth)
 
 int gxm_depth_stencil_format(const GxmDepthStencil *depth) { return depth ? depth->format : 0; }
 
-int gxm_depth_stencil_clear(GxmDevice *d, GxmDepthStencil *depth, float value, bool stencil)
+int gxm_depth_stencil_clear(GxmDepthStencil *depth, float value, bool stencil)
 {
     if (!depth || !depth->pixels.data) return -EINVAL;
-    if (gxm_depth_stencil_in_use(d, depth)) {
-        if (d->in_scene) return -EBUSY;
-        finish_submitted(d);
-    }
     if (value < 0) value = 0;
     if (value > 1) value = 1;
-    unsigned samples = depth->width * depth->height;
-    if (depth->format == 1) {
-        uint16_t fill = (uint16_t)(value * 65535.0f + 0.5f);
-        uint16_t *data = depth->pixels.data;
-        for (unsigned i = 0; i < samples; ++i) data[i] = fill;
-    } else {
-        uint32_t depth_bits = (uint32_t)(value * 16777215.0f + 0.5f);
-        uint32_t fill = depth_bits | (stencil ? 0u : 0xFF000000u);
-        uint32_t *data = depth->pixels.data;
-        for (unsigned i = 0; i < samples; ++i) data[i] = fill;
-    }
+    /* BeginScene records these values for the depth/stencil load. Avoid
+     * writing the shared GPU pixels while previous scenes still use them. */
     sceGxmDepthStencilSurfaceSetBackgroundDepth(&depth->surface, value);
+    if (stencil && depth->format != 1) {
+        sceGxmDepthStencilSurfaceSetBackgroundStencil(&depth->surface, 0);
+    }
     return 0;
 }
 
