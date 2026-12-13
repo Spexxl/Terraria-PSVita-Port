@@ -18,6 +18,8 @@ typedef struct {
 } Stage;
 
 struct FNA3D_Effect {
+    unsigned char *bytes;
+    uint32_t size;
     MOJOSHADER_effect *effect;
     void *vertex, *fragment;
     float vertex_constants[256 * 4];
@@ -96,6 +98,14 @@ void FNA3D_CreateEffect(FNA3D_Device *d, const unsigned char *bytes, uint32_t le
     if (!bytes || length < 4) { gxm_fna_store_effect(d, NULL, -EINVAL); return; }
     FNA3D_Effect *effect = calloc(1, sizeof(*effect));
     if (!effect) { gxm_fna_store_effect(d, NULL, -ENOMEM); return; }
+    effect->bytes = malloc(length);
+    if (!effect->bytes) {
+        free(effect);
+        gxm_fna_store_effect(d, NULL, -ENOMEM);
+        return;
+    }
+    memcpy(effect->bytes, bytes, length);
+    effect->size = length;
     const MOJOSHADER_effectShaderContext context = {
         .compileShader = parse_stage, .deleteShader = delete_stage, .getParseData = stage_data,
         .bindShaders = bind_stages, .getBoundShaders = bound_stages, .mapUniformBufferMemory = map_constants,
@@ -103,6 +113,7 @@ void FNA3D_CreateEffect(FNA3D_Device *d, const unsigned char *bytes, uint32_t le
     };
     effect->effect = MOJOSHADER_compileEffect(bytes, length, NULL, 0, NULL, 0, &context);
     if (!effect->effect) {
+        free(effect->bytes);
         free(effect);
         gxm_fna_store_effect(d, NULL, -EINVAL);
         return;
@@ -162,10 +173,37 @@ void FNA3D_ApplyEffect(FNA3D_Device *d, FNA3D_Effect *handle, uint32_t index, vo
     else gxm_fna_store_effect(d, handle->fragment_constants, 0);
 }
 
+void FNA3D_CloneEffect(FNA3D_Device *d, FNA3D_Effect *source, FNA3D_Effect **result, void **data)
+{
+    /* MojoShader exposes no clone API; recompile from the stored XNA blob. */
+    if (!source || !source->bytes) {
+        *result = NULL;
+        *data = NULL;
+        gxm_fna_store_effect(d, NULL, -EINVAL);
+        return;
+    }
+    FNA3D_CreateEffect(d, source->bytes, source->size, result, data);
+}
+
+void FNA3D_BeginPassRestore(FNA3D_Device *d, FNA3D_Effect *effect, void *changes)
+{
+    (void)d;
+    (void)effect;
+    (void)changes;
+    /* The video path restores managed state itself; nothing to snapshot. */
+}
+
+void FNA3D_EndPassRestore(FNA3D_Device *d, FNA3D_Effect *effect)
+{
+    (void)effect;
+    if (d) gxm_fna_clear_effect(d);
+}
+
 void FNA3D_AddDisposeEffect(FNA3D_Device *d, FNA3D_Effect *effect)
 {
     (void)d;
     if (!effect) return;
     MOJOSHADER_deleteEffect(effect->effect);
+    free(effect->bytes);
     free(effect);
 }

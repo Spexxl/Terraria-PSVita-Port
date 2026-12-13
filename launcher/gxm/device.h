@@ -9,6 +9,22 @@ enum { GXM_SCREEN_WIDTH = 960, GXM_SCREEN_HEIGHT = 544 };
 typedef struct GxmDevice GxmDevice;
 typedef struct GxmTexture GxmTexture;
 typedef struct GxmBuffer GxmBuffer;
+typedef struct GxmDepthStencil GxmDepthStencil;
+
+/* FNA/XNA-ordered state values, translated to SceGxm enums in device.c. */
+typedef struct {
+    int depth_enable, depth_write_enable, depth_function;
+    int stencil_enable, stencil_mask, stencil_write_mask, two_sided;
+    int stencil_fail, stencil_depth_fail, stencil_pass, stencil_function;
+    int ccw_stencil_fail, ccw_stencil_depth_fail, ccw_stencil_pass, ccw_stencil_function;
+    int reference_stencil;
+} GxmDepthStencilState;
+
+typedef struct {
+    int fill_mode, cull_mode;
+    float depth_bias, slope_scale_depth_bias;
+    int scissor_enable, multi_sample_aa;
+} GxmRasterizerState;
 
 typedef enum {
     GXM_BLEND_OPAQUE,
@@ -32,7 +48,20 @@ int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height,
 int gxm_upload_texture(GxmDevice *device, GxmTexture *texture, unsigned x, unsigned y,
                        unsigned width, unsigned height, const void *rgba, unsigned length);
 void gxm_destroy_texture(GxmDevice *device, GxmTexture *texture);
-int gxm_begin(GxmDevice *device, GxmTexture *target);
+int gxm_depth_stencil_create(GxmDepthStencil **depth, unsigned width, unsigned height, int format);
+void gxm_depth_stencil_destroy(GxmDepthStencil *depth);
+int gxm_depth_stencil_format(const GxmDepthStencil *depth);
+int gxm_depth_stencil_clear(GxmDepthStencil *depth, float value, bool stencil);
+int gxm_texture_set_sampler(GxmTexture *texture, int filter, int address_u, int address_v,
+                            int address_w, float lod_bias, int max_anisotropy, int max_mip_level);
+int gxm_set_viewport(GxmDevice *device, float x, float y, float width, float height,
+                     float min_depth, float max_depth);
+int gxm_set_scissor_rect(GxmDevice *device, int x, int y, int width, int height);
+int gxm_set_rasterizer_state(GxmDevice *device, const GxmRasterizerState *state);
+int gxm_set_depth_stencil_state(GxmDevice *device, const GxmDepthStencilState *state);
+int gxm_set_reference_stencil(GxmDevice *device, int reference);
+int gxm_reference_stencil(GxmDevice *device);
+int gxm_begin(GxmDevice *device, GxmTexture *target, GxmDepthStencil *depth);
 int gxm_clear_color(GxmDevice *device, const float rgba[4]);
 int gxm_draw(GxmDevice *device, const GxmTexture *texture, const GxmSprite *sprites,
              unsigned count, GxmBlend blend);
@@ -46,5 +75,9 @@ int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
                             GxmBuffer *vertices, unsigned vertex_offset,
                             GxmBuffer *indices, unsigned index_offset, unsigned count,
                             const float *effect_color, const float *effect_transform, GxmBlend blend);
+int gxm_draw_packed(GxmDevice *device, const GxmTexture *texture,
+                    GxmBuffer *vertices, unsigned vertex_offset, int primitive,
+                    unsigned first_vertex, unsigned primitive_count,
+                    const float *effect_color, const float *effect_transform, GxmBlend blend);
 
 #endif

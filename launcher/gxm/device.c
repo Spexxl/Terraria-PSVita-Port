@@ -43,6 +43,14 @@ struct GxmTexture {
     unsigned width, height;
 };
 
+struct GxmDepthStencil {
+    GpuBlock pixels;
+    SceGxmDepthStencilSurface surface;
+    unsigned width, height;
+    int format; /* FNA DepthFormat: 1=Depth16, 2=Depth24, 3=Depth24Stencil8 */
+    unsigned bytes_per_sample;
+};
+
 typedef struct {
     GpuBlock pixels;
     SceGxmColorSurface surface;
@@ -53,7 +61,7 @@ struct GxmDevice {
     bool initialized, in_scene, screen_ready;
     GpuBlock vdm, vertex, fragment, fragment_usse;
     GpuBlock patcher_data, patcher_vertex, patcher_fragment;
-    GpuBlock vertices, indices, clear_vertices;
+    GpuBlock vertices, indices, clear_vertices, sequential_indices;
     void *context_host;
     SceGxmContext *context;
     SceGxmRenderTarget *screen;
@@ -67,6 +75,13 @@ struct GxmDevice {
     DisplayBuffer display[2];
     unsigned front, width, height, sprites_used;
     GxmTexture *active_target;
+    GxmDepthStencil *active_depth;
+    bool has_viewport;
+    float viewport_x, viewport_y, viewport_width, viewport_height;
+    float viewport_min_depth, viewport_max_depth;
+    int scissor_x, scissor_y, scissor_width, scissor_height;
+    GxmRasterizerState rasterizer;
+    GxmDepthStencilState depth_stencil;
 };
 
 static int allocate(GpuBlock *block, unsigned bytes, bool cdram, Mapping mapping)
@@ -125,6 +140,241 @@ void gxm_buffer_destroy(GxmBuffer *b)
 }
 
 void *gxm_buffer_data(GxmBuffer *b) { return b->storage.data; }
+
+/* FNA CompareFunction order differs from SceGxm in the Greater pair. */
+static SceGxmDepthFunc depth_func(int function)
+{
+    static const SceGxmDepthFunc values[] = {
+        SCE_GXM_DEPTH_FUNC_ALWAYS, SCE_GXM_DEPTH_FUNC_NEVER, SCE_GXM_DEPTH_FUNC_LESS,
+        SCE_GXM_DEPTH_FUNC_LESS_EQUAL, SCE_GXM_DEPTH_FUNC_EQUAL, SCE_GXM_DEPTH_FUNC_GREATER_EQUAL,
+        SCE_GXM_DEPTH_FUNC_GREATER, SCE_GXM_DEPTH_FUNC_NOT_EQUAL,
+    };
+    return values[function];
+}
+
+static SceGxmStencilFunc stencil_func(int function)
+{
+    static const SceGxmStencilFunc values[] = {
+        SCE_GXM_STENCIL_FUNC_ALWAYS, SCE_GXM_STENCIL_FUNC_NEVER, SCE_GXM_STENCIL_FUNC_LESS,
+        SCE_GXM_STENCIL_FUNC_LESS_EQUAL, SCE_GXM_STENCIL_FUNC_EQUAL,
+        SCE_GXM_STENCIL_FUNC_GREATER_EQUAL, SCE_GXM_STENCIL_FUNC_GREATER,
+        SCE_GXM_STENCIL_FUNC_NOT_EQUAL,
+    };
+    return values[function];
+}
+
+/* XNA Increment/Decrement wrap; the Saturation pair clamps. */
+static SceGxmStencilOp stencil_op(int operation)
+{
+    static const SceGxmStencilOp values[] = {
+        SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_ZERO, SCE_GXM_STENCIL_OP_REPLACE,
+        SCE_GXM_STENCIL_OP_INCR_WRAP, SCE_GXM_STENCIL_OP_DECR_WRAP, SCE_GXM_STENCIL_OP_INCR,
+        SCE_GXM_STENCIL_OP_DECR, SCE_GXM_STENCIL_OP_INVERT,
+    };
+    return values[operation];
+}
+
+static void apply_state(GxmDevice *d)
+{
+    float vx = d->has_viewport ? d->viewport_x : 0;
+    float vy = d->has_viewport ? d->viewport_y : 0;
+    float vw = d->has_viewport ? d->viewport_width : (float)d->width;
+    float vh = d->has_viewport ? d->viewport_height : (float)d->height;
+    float zmin = d->has_viewport ? d->viewport_min_depth : 0;
+    float zmax = d->has_viewport ? d->viewport_max_depth : 1;
+    sceGxmSetViewport(d->context, vx + vw * 0.5f, vw * 0.5f, vy + vh * 0.5f, -vh * 0.5f,
+                      zmin, zmax - zmin);
+
+    if (d->rasterizer.scissor_enable && d->scissor_width > 0 && d->scissor_height > 0) {
+        int x1 = d->scissor_x + d->scissor_width - 1;
+        int y1 = d->scissor_y + d->scissor_height - 1;
+        if (x1 >= (int)d->width) x1 = (int)d->width - 1;
+        if (y1 >= (int)d->height) y1 = (int)d->height - 1;
+        sceGxmSetRegionClip(d->context, SCE_GXM_REGION_CLIP_OUTSIDE,
+                            (unsigned)d->scissor_x, (unsigned)d->scissor_y,
+                            (unsigned)x1, (unsigned)y1);
+    } else if (d->rasterizer.scissor_enable) {
+        sceGxmSetRegionClip(d->context, SCE_GXM_REGION_CLIP_ALL, 0, 0, d->width - 1, d->height - 1);
+    } else {
+        sceGxmSetRegionClip(d->context, SCE_GXM_REGION_CLIP_OUTSIDE, 0, 0, d->width - 1, d->height - 1);
+    }
+
+    static const SceGxmCullMode cull[] = {SCE_GXM_CULL_NONE, SCE_GXM_CULL_CW, SCE_GXM_CULL_CCW};
+    sceGxmSetCullMode(d->context, cull[d->rasterizer.cull_mode]);
+    SceGxmPolygonMode polygon = d->rasterizer.fill_mode ?
+        SCE_GXM_POLYGON_MODE_LINE : SCE_GXM_POLYGON_MODE_TRIANGLE_FILL;
+    sceGxmSetFrontPolygonMode(d->context, polygon);
+    sceGxmSetBackPolygonMode(d->context, polygon);
+    /* GXM depth bias is integral; the 2D path applies no bias. */
+    sceGxmSetFrontDepthBias(d->context, 0, 0);
+    sceGxmSetBackDepthBias(d->context, 0, 0);
+    sceGxmSetTwoSidedEnable(d->context, d->depth_stencil.two_sided ?
+                            SCE_GXM_TWO_SIDED_ENABLED : SCE_GXM_TWO_SIDED_DISABLED);
+
+    const GxmDepthStencilState *s = &d->depth_stencil;
+    SceGxmDepthFunc df = s->depth_enable ? depth_func(s->depth_function) : SCE_GXM_DEPTH_FUNC_ALWAYS;
+    SceGxmDepthWriteMode dw = (s->depth_enable && s->depth_write_enable) ?
+        SCE_GXM_DEPTH_WRITE_ENABLED : SCE_GXM_DEPTH_WRITE_DISABLED;
+    sceGxmSetFrontDepthFunc(d->context, df);
+    sceGxmSetBackDepthFunc(d->context, df);
+    sceGxmSetFrontDepthWriteEnable(d->context, dw);
+    sceGxmSetBackDepthWriteEnable(d->context, dw);
+    if (s->stencil_enable) {
+        sceGxmSetFrontStencilFunc(d->context, stencil_func(s->stencil_function),
+                                  stencil_op(s->stencil_fail), stencil_op(s->stencil_depth_fail),
+                                  stencil_op(s->stencil_pass),
+                                  (unsigned char)s->stencil_mask, (unsigned char)s->stencil_write_mask);
+        sceGxmSetBackStencilFunc(d->context, stencil_func(s->ccw_stencil_function),
+                                 stencil_op(s->ccw_stencil_fail), stencil_op(s->ccw_stencil_depth_fail),
+                                 stencil_op(s->ccw_stencil_pass),
+                                 (unsigned char)s->stencil_mask, (unsigned char)s->stencil_write_mask);
+    } else {
+        sceGxmSetFrontStencilFunc(d->context, SCE_GXM_STENCIL_FUNC_ALWAYS, SCE_GXM_STENCIL_OP_KEEP,
+                                  SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_KEEP,
+                                  (unsigned char)s->stencil_mask, (unsigned char)s->stencil_write_mask);
+        sceGxmSetBackStencilFunc(d->context, SCE_GXM_STENCIL_FUNC_ALWAYS, SCE_GXM_STENCIL_OP_KEEP,
+                                 SCE_GXM_STENCIL_OP_KEEP, SCE_GXM_STENCIL_OP_KEEP,
+                                 (unsigned char)s->stencil_mask, (unsigned char)s->stencil_write_mask);
+    }
+    sceGxmSetFrontStencilRef(d->context, (unsigned)s->reference_stencil);
+    sceGxmSetBackStencilRef(d->context, (unsigned)s->reference_stencil);
+}
+
+int gxm_set_viewport(GxmDevice *d, float x, float y, float width, float height,
+                     float min_depth, float max_depth)
+{
+    d->has_viewport = true;
+    d->viewport_x = x; d->viewport_y = y;
+    d->viewport_width = width; d->viewport_height = height;
+    d->viewport_min_depth = min_depth; d->viewport_max_depth = max_depth;
+    if (d->in_scene) apply_state(d);
+    return 0;
+}
+
+int gxm_set_scissor_rect(GxmDevice *d, int x, int y, int width, int height)
+{
+    d->scissor_x = x; d->scissor_y = y;
+    d->scissor_width = width; d->scissor_height = height;
+    if (d->in_scene) apply_state(d);
+    return 0;
+}
+
+int gxm_set_rasterizer_state(GxmDevice *d, const GxmRasterizerState *state)
+{
+    d->rasterizer = *state;
+    if (d->in_scene) apply_state(d);
+    return 0;
+}
+
+int gxm_set_depth_stencil_state(GxmDevice *d, const GxmDepthStencilState *state)
+{
+    d->depth_stencil = *state;
+    if (d->in_scene) apply_state(d);
+    return 0;
+}
+
+int gxm_set_reference_stencil(GxmDevice *d, int reference)
+{
+    d->depth_stencil.reference_stencil = reference;
+    if (d->in_scene) apply_state(d);
+    return 0;
+}
+
+int gxm_reference_stencil(GxmDevice *d) { return d->depth_stencil.reference_stencil; }
+
+int gxm_texture_set_sampler(GxmTexture *texture, int filter, int address_u, int address_v,
+                            int address_w, float lod_bias, int max_anisotropy, int max_mip_level)
+{
+    (void)address_w; /* 2D textures have no third coordinate. */
+    (void)max_anisotropy; /* GXM texture words expose no anisotropy field here. */
+    (void)max_mip_level;
+    if (!texture || filter < 0 || filter > 8 || address_u < 0 || address_u > 2 ||
+        address_v < 0 || address_v > 2) return -EINVAL;
+    static const SceGxmTextureAddrMode address[] = {
+        SCE_GXM_TEXTURE_ADDR_REPEAT, SCE_GXM_TEXTURE_ADDR_CLAMP, SCE_GXM_TEXTURE_ADDR_MIRROR,
+    };
+    /* FNA TextureFilter order: Linear, Point, Anisotropic, LinearMipPoint,
+     * PointMipLinear, MinLinearMagPointMipLinear, MinLinearMagPointMipPoint,
+     * MinPointMagLinearMipLinear, MinPointMagLinearMipPoint. Single-level
+     * textures collapse the mip modes to plain point/linear filtering. */
+    static const SceGxmTextureFilter mag[] = {
+        SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_POINT, SCE_GXM_TEXTURE_FILTER_LINEAR,
+        SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_POINT,
+        SCE_GXM_TEXTURE_FILTER_POINT, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR,
+    };
+    static const SceGxmTextureFilter min[] = {
+        SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_POINT, SCE_GXM_TEXTURE_FILTER_LINEAR,
+        SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_POINT, SCE_GXM_TEXTURE_FILTER_LINEAR,
+        SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_POINT, SCE_GXM_TEXTURE_FILTER_POINT,
+    };
+    int rc;
+    if ((rc = sceGxmTextureSetMagFilter(&texture->texture, mag[filter])) < 0 ||
+        (rc = sceGxmTextureSetMinFilter(&texture->texture, min[filter])) < 0 ||
+        (rc = sceGxmTextureSetMipFilter(&texture->texture, SCE_GXM_TEXTURE_MIP_FILTER_DISABLED)) < 0 ||
+        (rc = sceGxmTextureSetUAddrMode(&texture->texture, address[address_u])) < 0 ||
+        (rc = sceGxmTextureSetVAddrMode(&texture->texture, address[address_v])) < 0) return rc;
+    if (lod_bias != 0) {
+        /* The LOD bias field is fixed-point; approximate to the nearest hardware step. */
+        float scaled = lod_bias * 16.0f;
+        unsigned fixed = scaled <= 0 ? 0 : scaled > 255 ? 255 : (unsigned)(scaled + 0.5f);
+        if ((rc = sceGxmTextureSetLodBias(&texture->texture, fixed)) < 0) return rc;
+    }
+    return 0;
+}
+
+int gxm_depth_stencil_create(GxmDepthStencil **depth, unsigned width, unsigned height, int format)
+{
+    *depth = NULL;
+    if (!width || !height || width > 4096 || height > 4096) return -EINVAL;
+    SceGxmDepthStencilFormat gxm_format;
+    unsigned bytes;
+    if (format == 1) { gxm_format = SCE_GXM_DEPTH_STENCIL_FORMAT_D16; bytes = 2; }
+    else if (format == 2 || format == 3) { gxm_format = SCE_GXM_DEPTH_STENCIL_FORMAT_S8D24; bytes = 4; }
+    else return -EINVAL;
+    GxmDepthStencil *ds = calloc(1, sizeof(*ds));
+    if (!ds) return -ENOMEM;
+    ds->width = width; ds->height = height; ds->format = format; ds->bytes_per_sample = bytes;
+    int rc = allocate(&ds->pixels, width * height * bytes, false, GPU_DATA);
+    if (rc < 0) { free(ds); return rc; }
+    memset(ds->pixels.data, 0xFF, width * height * bytes);
+    /* Packed S8D24 shares one buffer for depth and stencil. */
+    rc = sceGxmDepthStencilSurfaceInit(&ds->surface, gxm_format,
+                                       SCE_GXM_DEPTH_STENCIL_SURFACE_LINEAR, width,
+                                       ds->pixels.data, ds->pixels.data);
+    if (rc < 0) { release(&ds->pixels); free(ds); return rc; }
+    sceGxmDepthStencilSurfaceSetBackgroundDepth(&ds->surface, 1.0f);
+    *depth = ds;
+    return 0;
+}
+
+void gxm_depth_stencil_destroy(GxmDepthStencil *depth)
+{
+    if (!depth) return;
+    release(&depth->pixels);
+    free(depth);
+}
+
+int gxm_depth_stencil_format(const GxmDepthStencil *depth) { return depth ? depth->format : 0; }
+
+int gxm_depth_stencil_clear(GxmDepthStencil *depth, float value, bool stencil)
+{
+    if (!depth || !depth->pixels.data) return -EINVAL;
+    if (value < 0) value = 0;
+    if (value > 1) value = 1;
+    unsigned samples = depth->width * depth->height;
+    if (depth->format == 1) {
+        uint16_t fill = (uint16_t)(value * 65535.0f + 0.5f);
+        uint16_t *data = depth->pixels.data;
+        for (unsigned i = 0; i < samples; ++i) data[i] = fill;
+    } else {
+        uint32_t depth_bits = (uint32_t)(value * 16777215.0f + 0.5f);
+        uint32_t fill = depth_bits | (stencil ? 0u : 0xFF000000u);
+        uint32_t *data = depth->pixels.data;
+        for (unsigned i = 0; i < samples; ++i) data[i] = fill;
+    }
+    sceGxmDepthStencilSurfaceSetBackgroundDepth(&depth->surface, value);
+    return 0;
+}
 
 static void display_callback(const void *data)
 {
@@ -213,6 +463,7 @@ int gxm_create(GxmDevice **device)
         (rc = allocate(&d->patcher_fragment, PATCHER_SIZE, false, FRAGMENT_USSE)) < 0 ||
         (rc = allocate(&d->clear_vertices, 6 * sizeof(float), false, GPU_DATA)) < 0 ||
         (rc = allocate(&d->vertices, SPRITE_CAPACITY * 4 * sizeof(Vertex), false, GPU_DATA)) < 0 ||
+        (rc = allocate(&d->sequential_indices, 65536 * sizeof(uint16_t), false, GPU_DATA)) < 0 ||
         (rc = allocate(&d->indices, SPRITE_CAPACITY * 6 * sizeof(uint16_t), false, GPU_DATA)) < 0) goto fail;
 
     SceGxmContextParams context = {
@@ -246,6 +497,8 @@ int gxm_create(GxmDevice **device)
         uint16_t quad[] = {v, v + 1, v + 2, v + 2, v + 1, v + 3};
         memcpy(indices + i * 6, quad, sizeof(quad));
     }
+    uint16_t *sequential = d->sequential_indices.data;
+    for (unsigned i = 0; i < 65536; ++i) sequential[i] = (uint16_t)i;
     const float clear_vertices[] = {-1, -1, 3, -1, -1, 3};
     memcpy(d->clear_vertices.data, clear_vertices, sizeof(clear_vertices));
     *device = d;
@@ -286,6 +539,7 @@ void gxm_destroy(GxmDevice *d)
         release(&d->display[i].pixels);
     }
     release(&d->indices);
+    release(&d->sequential_indices);
     release(&d->vertices);
     release(&d->clear_vertices);
     release(&d->patcher_fragment);
@@ -355,22 +609,22 @@ int gxm_upload_texture(GxmDevice *d, GxmTexture *t, unsigned x, unsigned y,
     return 0;
 }
 
-int gxm_begin(GxmDevice *d, GxmTexture *target)
+int gxm_begin(GxmDevice *d, GxmTexture *target, GxmDepthStencil *depth)
 {
     if (d->in_scene || d->screen_ready || (target && !target->target)) return -EINVAL;
+    if (depth && ((int)depth->width != (target ? (int)target->width : GXM_SCREEN_WIDTH) ||
+                  (int)depth->height != (target ? (int)target->height : GXM_SCREEN_HEIGHT))) return -EINVAL;
     DisplayBuffer *back = &d->display[d->front ^ 1];
     int rc = sceGxmBeginScene(d->context, 0, target ? target->target : d->screen, NULL, NULL,
-                              target ? NULL : back->sync, target ? &target->surface : &back->surface, NULL);
+                              target ? NULL : back->sync, target ? &target->surface : &back->surface,
+                              depth ? &depth->surface : NULL);
     if (rc < 0) return rc;
     d->in_scene = true;
     d->active_target = target;
+    d->active_depth = depth;
     d->width = target ? target->width : GXM_SCREEN_WIDTH;
     d->height = target ? target->height : GXM_SCREEN_HEIGHT;
-    float half_width = d->width * 0.5f;
-    float half_height = d->height * 0.5f;
-    sceGxmSetViewport(d->context, half_width, half_width, half_height, -half_height, 0.5f, 0.5f);
-    sceGxmSetRegionClip(d->context, SCE_GXM_REGION_CLIP_OUTSIDE, 0, 0, d->width - 1, d->height - 1);
-    sceGxmSetCullMode(d->context, SCE_GXM_CULL_NONE);
+    apply_state(d);
     return 0;
 }
 
@@ -423,13 +677,14 @@ int gxm_end(GxmDevice *d)
     d->in_scene = false;
     if (!d->active_target) d->screen_ready = true;
     d->active_target = NULL;
+    d->active_depth = NULL;
     return 0;
 }
 
-int gxm_draw_packed_indexed(GxmDevice *d, const GxmTexture *t,
-                            GxmBuffer *vertices, unsigned vertex_offset,
-                            GxmBuffer *indices, unsigned index_offset, unsigned count,
-                            const float *effect_color, const float *effect_transform, GxmBlend blend)
+static int draw_packed(GxmDevice *d, const GxmTexture *t,
+                       GxmBuffer *vertices, unsigned vertex_offset,
+                       const float *effect_color, const float *effect_transform, GxmBlend blend,
+                       SceGxmPrimitiveType primitive, const void *index_data, unsigned count)
 {
     if (!d->in_scene || (!effect_color && (!t || t == d->active_target))) return -EINVAL;
     const float transform[16] = {
@@ -450,8 +705,41 @@ int gxm_draw_packed_indexed(GxmDevice *d, const GxmTexture *t,
         if (rc >= 0) rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture);
     }
     if (rc < 0 || (rc = sceGxmSetVertexStream(d->context, 0, (uint8_t *)gxm_buffer_data(vertices) + vertex_offset)) < 0) return rc;
-    return sceGxmDraw(d->context, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16,
-                      (uint8_t *)gxm_buffer_data(indices) + index_offset, count);
+    return sceGxmDraw(d->context, primitive, SCE_GXM_INDEX_FORMAT_U16, index_data, count);
+}
+
+int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
+                            GxmBuffer *vertices, unsigned vertex_offset,
+                            GxmBuffer *indices, unsigned index_offset, unsigned count,
+                            const float *effect_color, const float *effect_transform, GxmBlend blend)
+{
+    return draw_packed(device, texture, vertices, vertex_offset, effect_color, effect_transform,
+                       blend, SCE_GXM_PRIMITIVE_TRIANGLES,
+                       (uint8_t *)gxm_buffer_data(indices) + index_offset, count);
+}
+
+int gxm_draw_packed(GxmDevice *d, const GxmTexture *texture,
+                    GxmBuffer *vertices, unsigned vertex_offset, int primitive,
+                    unsigned first_vertex, unsigned primitive_count,
+                    const float *effect_color, const float *effect_transform, GxmBlend blend)
+{
+    /* FNA PrimitiveType: TriangleList, TriangleStrip, LineList, LineStrip, PointList. */
+    SceGxmPrimitiveType type;
+    unsigned count;
+    switch (primitive) {
+    case 0: type = SCE_GXM_PRIMITIVE_TRIANGLES; count = primitive_count * 3; break;
+    case 1: type = SCE_GXM_PRIMITIVE_TRIANGLE_STRIP; count = primitive_count + 2; break;
+    case 2: type = SCE_GXM_PRIMITIVE_LINES; count = primitive_count * 2; break;
+    case 4: type = SCE_GXM_PRIMITIVE_POINTS; count = primitive_count; break;
+    default: return -ENOTSUP; /* LineStrip has no SceGxm primitive. */
+    }
+    (void)first_vertex;
+    if (count > 65536) return -EINVAL;
+    /* SceGxmDraw always consumes an index buffer; feed it sequential indices
+     * relative to the already-advanced vertex stream pointer. */
+    const uint16_t *indices = (const uint16_t *)d->sequential_indices.data;
+    return draw_packed(d, texture, vertices, vertex_offset, effect_color, effect_transform,
+                       blend, type, indices, count);
 }
 
 int gxm_present(GxmDevice *d)
