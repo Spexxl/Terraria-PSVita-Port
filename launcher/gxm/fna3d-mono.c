@@ -38,6 +38,7 @@ void vita_register_gxm_fna3d(void)
         {"FNA3D_AddDisposeIndexBuffer", (void (*)(void))FNA3D_AddDisposeIndexBuffer},
         {"FNA3D_ApplyVertexBufferBindings", (void (*)(void))FNA3D_ApplyVertexBufferBindings},
         {"FNA3D_VerifySampler", (void (*)(void))FNA3D_VerifySampler},
+        {"FNA3D_SetBlendState", (void (*)(void))FNA3D_SetBlendState},
         {"FNA3D_SupportsNoOverwrite", (void (*)(void))FNA3D_SupportsNoOverwrite},
         {"FNA3D_DrawIndexedPrimitives", (void (*)(void))FNA3D_DrawIndexedPrimitives},
 #ifdef TERRARIA_GXM_XNA_EFFECT

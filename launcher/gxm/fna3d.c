@@ -10,6 +10,7 @@ _Static_assert(offsetof(FNA3D_PresentationParameters, depth) == 24, "FNA3D ARM d
 _Static_assert(sizeof(FNA3D_RenderTargetBinding) == 28, "FNA3D ARM render target layout");
 _Static_assert(offsetof(FNA3D_RenderTargetBinding, texture) == 20, "FNA3D ARM texture offset");
 _Static_assert(sizeof(FNA3D_VertexBufferBinding) == 24, "FNA3D ARM vertex binding layout");
+_Static_assert(sizeof(FNA3D_BlendState) == 48, "FNA3D ARM blend state layout");
 
 typedef struct BufferStorage {
     GxmBuffer *gpu;
@@ -35,8 +36,11 @@ struct FNA3D_Device {
     BufferStorage *retired;
     int32_t vertex_offset;
     FNA3D_Texture *sampled;
+    GxmBlend blend;
     bool has_effect;
+    bool has_transform;
     float effect_color[4];
+    float effect_transform[16];
 };
 
 static void free_storage(BufferStorage *storage)
@@ -314,6 +318,22 @@ void FNA3D_VerifySampler(FNA3D_Device *d, int32_t slot, FNA3D_Texture *texture, 
     else if (texture) d->error = -ENOTSUP;
 }
 
+void FNA3D_SetBlendState(FNA3D_Device *d, const FNA3D_BlendState *s)
+{
+    enum { ONE = 0, ZERO = 1, SOURCE_ALPHA = 4, INVERSE_SOURCE_ALPHA = 5, ADD = 0, ALL_CHANNELS = 15 };
+    if (d->error) return;
+    if (!s || s->write_mask[0] != ALL_CHANNELS || s->color_function != ADD || s->alpha_function != ADD ||
+        s->color_source != s->alpha_source || s->color_dest != s->alpha_dest) {
+        d->error = -ENOTSUP;
+        return;
+    }
+    if (s->color_source == ONE && s->color_dest == ZERO) d->blend = GXM_BLEND_OPAQUE;
+    else if (s->color_source == ONE && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_PREMULTIPLIED;
+    else if (s->color_source == SOURCE_ALPHA && s->color_dest == INVERSE_SOURCE_ALPHA) d->blend = GXM_BLEND_NONPREMULTIPLIED;
+    else if (s->color_source == SOURCE_ALPHA && s->color_dest == ONE) d->blend = GXM_BLEND_ADDITIVE;
+    else d->error = -ENOTSUP;
+}
+
 uint8_t FNA3D_SupportsNoOverwrite(FNA3D_Device *d) { (void)d; return 1; }
 
 static void mark_read(BufferStorage *b, uint64_t frame, unsigned start, unsigned end)
@@ -341,7 +361,8 @@ void FNA3D_DrawIndexedPrimitives(FNA3D_Device *d, int32_t primitive, int32_t bas
     BufferStorage *index = indices->storage;
     d->error = gxm_draw_packed_indexed(d->graphics, d->sampled, vertex->gpu, offset * 24,
                                        index->gpu, (unsigned)start_index * 2, (unsigned)triangles * 3,
-                                       d->has_effect ? d->effect_color : NULL);
+                                       d->has_effect ? d->effect_color : NULL,
+                                       d->has_transform ? d->effect_transform : NULL, d->blend);
     if (!d->error) {
         mark_read(vertex, d->frame, (offset + first_vertex) * 24, (offset + first_vertex + vertices) * 24);
         mark_read(index, d->frame, (unsigned)start_index * 2, ((unsigned)start_index + (unsigned)triangles * 3) * 2);
@@ -363,5 +384,22 @@ void gxm_fna_store_effect(FNA3D_Device *d, const float *color, int error)
     d->error = error;
     d->has_effect = color != NULL;
     if (color) memcpy(d->effect_color, color, sizeof(d->effect_color));
+}
+
+int gxm_fna_store_sprite_transform(FNA3D_Device *d, const float rows[16])
+{
+    /* The SDK's packed program consumes XY and supplies Z=0. Accept the
+     * planar affine SpriteBatch projection, with depth disabled on this device. */
+    if (rows[2] || rows[6] || rows[8] || rows[9] || rows[11] ||
+        rows[12] || rows[13] || rows[14] || rows[15] != 1) return -ENOTSUP;
+    if (d->error) return d->error;
+    // DX9 c0..c3 contain rows. The native WVP input is column-major.
+    for (unsigned row = 0; row < 4; ++row) {
+        for (unsigned column = 0; column < 4; ++column) {
+            d->effect_transform[4 * column + row] = rows[4 * row + column];
+        }
+    }
+    d->has_transform = true;
+    return 0;
 }
 #endif

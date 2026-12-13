@@ -52,6 +52,7 @@ elif [[ "${1:-}" == --managed || "${1:-}" == --managed-effect ]]; then
     xna_effect=0
     if [[ "$1" == --managed-effect ]]; then
         cp "$ROOT/work/gxm-effects/report/ScreenShader/effect.fxb" "$data/managed/ScreenShader.fxb"
+        cp "$ROOT/work/gxm-effects/report/SpriteEffect/effect.fxb" "$data/managed/SpriteEffect.fxb"
         csharp_flags+=(-define:GXMEFFECT)
         xna_effect=1
     fi
@@ -104,6 +105,9 @@ if sys.argv[2] in ('vita3k-mono.png', 'vita3k-mono-effect.png'):
     expected = {(x, y): (64, 128, 191) if x < 0.25 else (240, 0, 0) if x < 0.5 else (0, 240, 0)
                 for x, y in expected}
     expected[(0.33, 0.81)] = (240, 240, 0)
+if sys.argv[2] == 'vita3k-mono-effect.png':
+    expected[(0.53, 0.81)] = (32, 184, 215)
+    expected[(0.51, 0.81)] = (64, 128, 191)
 for (x, y), color in expected.items():
     i = (int(y * height) * width + int(x * width)) * 3
     sample = tuple(pixels[i:i + 3])

@@ -45,6 +45,14 @@ the existing vertex program and the compiled fragment stage. It checks that
 changing the effect parameters changes the output even when the vertex tints
 are white. This opt-in build matches the input stage by its exact DX9 bytes;
 it rejects passes without a matching GXP instead of drawing with a substitute.
-The current native coverage is this one fragment stage with one float4 constant.
+There is also an explicit native mapping for the two exact stock FNA
+`SpriteEffect` stages. It uses the SDK's existing native sprite programs for
+position transformation, texture sampling and vertex-color modulation. The
+mapping supports planar affine transforms on a device without depth testing;
+the original FNA matrix constants are transposed into the native WVP layout.
+It does not depend on compiling the stock DX9 stages with open-shacccg.
+The fixture checks that MonoFix inherits a translated SpriteEffect matrix,
+then applies SpriteEffect again and checks a premultiplied-alpha draw.
+Other XNA effect stages still need a native implementation and validation.
 
 `make clean-gxm` removes both reports and the probe VPKs and captures.

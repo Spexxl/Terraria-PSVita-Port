@@ -41,9 +41,12 @@ int gxm_pipeline_create(GxmPipeline *p, SceGxmShaderPatcher *patcher,
         (rc = sceGxmShaderPatcherCreateVertexProgram(patcher, p->vertex_id, layout, attributes,
                                                     streams, stream_count, &p->vertex)) < 0) goto fail;
     for (unsigned i = 0; i < (alpha_variants ? GXM_BLEND_COUNT : 1); ++i) {
-        if (i == GXM_BLEND_PREMULTIPLIED) blend.colorSrc = SCE_GXM_BLEND_FACTOR_ONE;
+        SceGxmBlendInfo variant = blend;
+        if (i == GXM_BLEND_PREMULTIPLIED) variant.colorSrc = SCE_GXM_BLEND_FACTOR_ONE;
+        if (i == GXM_BLEND_NONPREMULTIPLIED || i == GXM_BLEND_ADDITIVE) variant.alphaSrc = SCE_GXM_BLEND_FACTOR_SRC_ALPHA;
+        if (i == GXM_BLEND_ADDITIVE) variant.colorDst = variant.alphaDst = SCE_GXM_BLEND_FACTOR_ONE;
         rc = sceGxmShaderPatcherCreateFragmentProgram(patcher, p->fragment_id, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4,
-                                                       SCE_GXM_MULTISAMPLE_NONE, i == GXM_BLEND_OPAQUE ? NULL : &blend,
+                                                       SCE_GXM_MULTISAMPLE_NONE, i == GXM_BLEND_OPAQUE ? NULL : &variant,
                                                        vs, &p->fragments[i]);
         if (rc < 0) goto fail;
     }

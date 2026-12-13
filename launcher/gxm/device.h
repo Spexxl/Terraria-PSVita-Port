@@ -14,6 +14,8 @@ typedef enum {
     GXM_BLEND_OPAQUE,
     GXM_BLEND_STRAIGHT,
     GXM_BLEND_PREMULTIPLIED,
+    GXM_BLEND_NONPREMULTIPLIED,
+    GXM_BLEND_ADDITIVE,
     GXM_BLEND_COUNT,
 } GxmBlend;
 
@@ -42,6 +44,7 @@ void gxm_buffer_destroy(GxmBuffer *buffer);
 void *gxm_buffer_data(GxmBuffer *buffer);
 int gxm_draw_packed_indexed(GxmDevice *device, const GxmTexture *texture,
                             GxmBuffer *vertices, unsigned vertex_offset,
-                            GxmBuffer *indices, unsigned index_offset, unsigned count, const float *effect_color);
+                            GxmBuffer *indices, unsigned index_offset, unsigned count,
+                            const float *effect_color, const float *effect_transform, GxmBlend blend);
 
 #endif

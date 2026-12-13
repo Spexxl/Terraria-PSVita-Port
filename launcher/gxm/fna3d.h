@@ -32,6 +32,14 @@ typedef struct {
     int32_t vertex_offset, frequency;
 } FNA3D_VertexBufferBinding;
 
+typedef struct {
+    int32_t color_source, color_dest, color_function;
+    int32_t alpha_source, alpha_dest, alpha_function;
+    int32_t write_mask[4];
+    uint32_t constant;
+    int32_t sample_mask;
+} FNA3D_BlendState;
+
 enum { FNA3D_COLOR = 0, FNA3D_DEPTH_NONE = 0, FNA3D_CLEAR_TARGET = 1 };
 enum { FNA3D_SETDATA_DISCARD = 1 };
 
@@ -57,6 +65,7 @@ void FNA3D_AddDisposeVertexBuffer(FNA3D_Device *, FNA3D_Buffer *);
 void FNA3D_AddDisposeIndexBuffer(FNA3D_Device *, FNA3D_Buffer *);
 void FNA3D_ApplyVertexBufferBindings(FNA3D_Device *, const FNA3D_VertexBufferBinding *, int32_t, uint8_t, int32_t);
 void FNA3D_VerifySampler(FNA3D_Device *, int32_t, FNA3D_Texture *, const void *);
+void FNA3D_SetBlendState(FNA3D_Device *, const FNA3D_BlendState *);
 uint8_t FNA3D_SupportsNoOverwrite(FNA3D_Device *);
 void FNA3D_DrawIndexedPrimitives(FNA3D_Device *, int32_t, int32_t, int32_t, int32_t, int32_t, int32_t, FNA3D_Buffer *, int32_t);
 
@@ -71,6 +80,7 @@ void FNA3D_SetEffectTechnique(FNA3D_Device *, FNA3D_Effect *, const void *);
 void FNA3D_ApplyEffect(FNA3D_Device *, FNA3D_Effect *, uint32_t, void *);
 void FNA3D_AddDisposeEffect(FNA3D_Device *, FNA3D_Effect *);
 void gxm_fna_store_effect(FNA3D_Device *, const float *color, int error);
+int gxm_fna_store_sprite_transform(FNA3D_Device *, const float rows[16]);
 #endif
 
 #endif

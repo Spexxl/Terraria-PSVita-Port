@@ -45,16 +45,18 @@ report = Path(sys.argv[1])
 rows = [line.split('\t') for line in (report / 'report/ScreenShader/passes.tsv').read_text().splitlines()]
 if not any(row[:7] == ['pass', '0', '9', 'Technique1', 'MonoFix', '-1', '10'] for row in rows):
     raise SystemExit('The effect probe requires the known ScreenShader MonoFix pass')
-for name, file in [('fragment', 'compiler-report/ScreenShader/10.gxp'), ('dx9', 'report/ScreenShader/10.dx9')]:
+for name, file in [('fragment', 'compiler-report/ScreenShader/10.gxp'), ('dx9', 'report/ScreenShader/10.dx9'),
+                   ('sprite_vertex_dx9', 'report/SpriteEffect/3.dx9'), ('sprite_fragment_dx9', 'report/SpriteEffect/4.dx9')]:
     data = (report / file).read_bytes()
     if name == 'fragment' and not data.startswith(b'GXP\0'):
         raise SystemExit('Expected compiled GXP for ScreenShader stage 10')
-    print(f'_Alignas(16) const unsigned char gxm_effect_{name}[] = {{')
+    symbol = f'gxm_{name}' if name.startswith('sprite_') else f'gxm_effect_{name}'
+    print(f'_Alignas(16) const unsigned char {symbol}[] = {{')
     for start in range(0, len(data), 16):
         print('    ' + ', '.join(f'0x{byte:02x}' for byte in data[start:start + 16]) + ',')
     print('};')
-    if name == 'dx9':
-        print('const unsigned gxm_effect_dx9_size = sizeof(gxm_effect_dx9);')
+    if name.endswith('dx9'):
+        print(f'const unsigned {symbol}_size = sizeof({symbol});')
 PY
         mojo_flags=(-DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO" -I"$GXM_GENERATED")
         for profile in D3D BYTECODE GLSL GLSL120 GLSLES GLSLES3 ARB1 ARB1_NV METAL SPIRV GLSPIRV; do

@@ -7,10 +7,14 @@
 
 extern const unsigned char gxm_effect_dx9[];
 extern const unsigned gxm_effect_dx9_size;
+extern const unsigned char gxm_sprite_vertex_dx9[], gxm_sprite_fragment_dx9[];
+extern const unsigned gxm_sprite_vertex_dx9_size, gxm_sprite_fragment_dx9_size;
+
+typedef enum { STAGE_UNSUPPORTED, STAGE_MONOFIX, STAGE_SPRITE_VERTEX, STAGE_SPRITE_FRAGMENT } StageKind;
 
 typedef struct {
     const MOJOSHADER_parseData *parsed;
-    bool available;
+    StageKind kind;
 } Stage;
 
 struct FNA3D_Effect {
@@ -34,7 +38,10 @@ static void *MOJOSHADERCALL parse_stage(const void *context, const char *entry,
      * parser profile retains it and the preshader. Its text is never run. */
     stage->parsed = MOJOSHADER_parse(MOJOSHADER_PROFILE_HLSL, entry, tokens, length,
                                      swizzles, swizzle_count, samplers, sampler_count, NULL, NULL, NULL);
-    stage->available = length == gxm_effect_dx9_size && !memcmp(tokens, gxm_effect_dx9, length);
+    stage->kind = STAGE_UNSUPPORTED;
+    if (length == gxm_effect_dx9_size && !memcmp(tokens, gxm_effect_dx9, length)) stage->kind = STAGE_MONOFIX;
+    else if (length == gxm_sprite_vertex_dx9_size && !memcmp(tokens, gxm_sprite_vertex_dx9, length)) stage->kind = STAGE_SPRITE_VERTEX;
+    else if (length == gxm_sprite_fragment_dx9_size && !memcmp(tokens, gxm_sprite_fragment_dx9, length)) stage->kind = STAGE_SPRITE_FRAGMENT;
     return stage;
 }
 
@@ -120,22 +127,27 @@ void FNA3D_ApplyEffect(FNA3D_Device *d, FNA3D_Effect *handle, uint32_t index, vo
         return;
     }
     const MOJOSHADER_effectPass *pass = &technique->passes[index];
-    const Stage *fragment = NULL;
+    const Stage *vertex = NULL, *fragment = NULL;
     for (unsigned i = 0; i < pass->state_count; ++i) {
         const MOJOSHADER_effectState *state = &pass->states[i];
-        if (state->type != MOJOSHADER_RS_PIXELSHADER || !state->value.value_count || !state->value.valuesI) {
+        bool is_vertex = state->type == MOJOSHADER_RS_VERTEXSHADER;
+        if ((!is_vertex && state->type != MOJOSHADER_RS_PIXELSHADER) || !state->value.value_count || !state->value.valuesI) {
             gxm_fna_store_effect(d, NULL, -ENOTSUP);
             return;
         }
         int id = state->value.valuesI[0];
-        if (id < 0 || id >= effect->object_count || effect->objects[id].type != MOJOSHADER_SYMTYPE_PIXELSHADER ||
+        if (id < 0 || id >= effect->object_count ||
+            effect->objects[id].type != (is_vertex ? MOJOSHADER_SYMTYPE_VERTEXSHADER : MOJOSHADER_SYMTYPE_PIXELSHADER) ||
             effect->objects[id].shader.is_preshader) {
             gxm_fna_store_effect(d, NULL, -ENOTSUP);
             return;
         }
-        fragment = effect->objects[id].shader.shader;
+        if (is_vertex) vertex = effect->objects[id].shader.shader;
+        else fragment = effect->objects[id].shader.shader;
     }
-    if (!fragment || !fragment->available) { gxm_fna_store_effect(d, NULL, -ENOTSUP); return; }
+    bool sprite = vertex && vertex->kind == STAGE_SPRITE_VERTEX && fragment && fragment->kind == STAGE_SPRITE_FRAGMENT;
+    bool mono_fix = !vertex && fragment && fragment->kind == STAGE_MONOFIX;
+    if (!sprite && !mono_fix) { gxm_fna_store_effect(d, NULL, -ENOTSUP); return; }
 
     /* MonoFix uses c0 from a preshader. Let the original effect evaluator run
      * it, then bind the resulting register to the matching native program.
@@ -146,7 +158,8 @@ void FNA3D_ApplyEffect(FNA3D_Device *d, FNA3D_Effect *handle, uint32_t index, vo
     MOJOSHADER_effectBeginPass(effect, index);
     MOJOSHADER_effectEndPass(effect);
     MOJOSHADER_effectEnd(effect);
-    gxm_fna_store_effect(d, handle->fragment_constants, 0);
+    if (sprite) gxm_fna_store_effect(d, NULL, gxm_fna_store_sprite_transform(d, handle->vertex_constants));
+    else gxm_fna_store_effect(d, handle->fragment_constants, 0);
 }
 
 void FNA3D_AddDisposeEffect(FNA3D_Device *d, FNA3D_Effect *effect)
