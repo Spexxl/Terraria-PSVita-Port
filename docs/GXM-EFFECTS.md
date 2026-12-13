@@ -94,12 +94,18 @@ stage-10 GXP bound directly as the clear fragment program.
 2. **Manual native equivalents** (partially done): recognize a stage
    by DX9 bytecode and evaluate its parameters with the MojoShader
    preshader, then feed a small parametric native fragment program.
-   `MonoFix` is the template. Candidates by value: ScreenShader
-   `FilterInvert` (lerp toward inverted texel by `uColor.x`),
-   `FilterSepia`/`FilterNoir` (need the noise texture in slot 1..2),
-   PixelShader `ColorOnly` (texel alpha tint). Each needs its own
-   fragment GXP; hand-writing GXP assembly is only viable for trivial
-   math, so prefer (3) when a stage is more than a few operations.
+   `MonoFix` is the template, and `SpriteEffect` is now covered
+   end to end this way (general planar affine MatrixTransform,
+   atlas subrects, premultiplied draws; see the managed probe).
+   `FilterInvert` and PixelShader `ColorOnly` were analyzed for
+   decomposition over the existing programs and do not decompose:
+   Invert needs `tex*(1-2k)+k`, whose negative factor at k=1 cannot
+   be expressed through vertex-color tints or the four blend
+   variants, and ColorOnly needs the texel alpha splat the sprite
+   fragment does not compute. Both need a real post-sample fragment
+   program, so they wait for the oracle-validated shacc experiment
+   in (3) instead of hand-written GXP. `FilterSepia`/`FilterNoir`
+   additionally need the noise texture in slot 1..2.
 3. **Patches to the shacc typed path**, persisted as tracked patch
    files under `tools/gxm-effects/patches/` and applied by
    `probe-compiler.sh` (the `external/open-shacccg-gxm` checkout is
@@ -120,6 +126,11 @@ stage-10 GXP bound directly as the clear fragment program.
      survives, with MojoShader names like `m_v0`/`m_oD0`), and the
      generic profile emits exactly one varying. SpriteEffect needs
      COLOR + TEXCOORD plus a dot-product-composed position.
+
+   Per the routing decision, no further typed-path patches until a
+   single delimited experiment is validated against the A/B
+   GXM-vs-vitaGL oracle; the adapter patches above stay because
+   they do not regress and the next experiment will need them.
 
    Re-measure with `make probe-gxm-compiler` after each patch.
    `GXM_COMPILER_STRICT=1` fails unless the priority stages
