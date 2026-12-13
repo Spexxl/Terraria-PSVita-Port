@@ -55,7 +55,9 @@ for name, file in [('fragment', 'compiler-report/ScreenShader/10.gxp'), ('dx9', 
     if name.endswith('dx9'):
         print(f'const unsigned {symbol}_size = sizeof({symbol});')
 PY
-    local mojo_flags=(-DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO" -I"$GXM_GENERATED")
+    # VitaSDK GCC defaults to short enums, but the managed FNA marshalling
+    # expects the standard 4-byte enum layout in MOJOSHADER_effect structs.
+    local mojo_flags=(-fno-short-enums -DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO" -I"$GXM_GENERATED")
     local profile
     for profile in D3D BYTECODE GLSL GLSL120 GLSLES GLSLES3 ARB1 ARB1_NV METAL SPIRV GLSPIRV; do
         mojo_flags+=("-DSUPPORT_PROFILE_$profile=0")
@@ -67,8 +69,12 @@ PY
         arm-vita-eabi-gcc -O2 -w "${mojo_flags[@]}" -c "$MOJO/$source" -o "$obj"
         GRAPHICS+=("$obj")
     done
-    GRAPHICS+=(-DTERRARIA_GXM_XNA_EFFECT -DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO"
-        "$ROOT/launcher/gxm/fna3d-effect.c")
+    local effect_obj="$GXM_GENERATED/fna3d-effect.o"
+    arm-vita-eabi-gcc -O2 -w "${mojo_flags[@]}" -DTERRARIA_GXM_XNA_EFFECT \
+        -c "$ROOT/launcher/gxm/fna3d-effect.c" -o "$effect_obj"
+    # The define (and MojoShader include) must also reach the other
+    # GXM sources in the main compile.
+    GRAPHICS+=(-DTERRARIA_GXM_XNA_EFFECT -DMOJOSHADER_EFFECT_SUPPORT -I"$MOJO" "$effect_obj")
     VPK_ARGS+=(-a "$MOJO/LICENSE.txt=MOJOSHADER-LICENSE.txt")
 }
 
