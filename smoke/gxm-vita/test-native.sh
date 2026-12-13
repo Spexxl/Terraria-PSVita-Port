@@ -34,7 +34,16 @@ trap 'exit 143' TERM
 vpk="$OUT/gxm-native.vpk"
 expected='PASS FNA3D to SceGxm: 8 frames with texture upload, clear, target and swap'
 capture_name=vita3k.png
-if [[ "${1:-}" == --managed ]]; then
+if [[ "${1:-}" == --effect ]]; then
+    compiled="$ROOT/work/gxm-effects/compiler-report/ScreenShader/10.gxp"
+    if [[ ! -s "$compiled" ]]; then
+        printf 'Missing ScreenShader stage 10. Run the compiler probe with spirv-opt first.\n' >&2
+        exit 1
+    fi
+    GXM_TEST_CLEAR_FRAGMENT="$compiled" bash "$ROOT/smoke/gxm-vita/build-native.sh"
+    vpk="$OUT/gxm-effect.vpk"
+    capture_name=vita3k-effect.png
+elif [[ "${1:-}" == --managed ]]; then
     source "$ROOT/tools/env.sh"
     data="$VITA3K_VIRTUAL_WORK/vita3k-data/Vita3K/Vita3K/ux0/data/Terraria"
     mkdir -p "$data/managed" "$data/mono/4.5"

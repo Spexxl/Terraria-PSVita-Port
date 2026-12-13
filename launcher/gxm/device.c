@@ -14,6 +14,10 @@ extern const unsigned char gxm_shader_texture_f[];
 extern const unsigned char gxm_shader_clear_v[];
 extern const unsigned char gxm_shader_clear_f[];
 
+#ifndef GXM_CLEAR_COLOR_UNIFORM
+#define GXM_CLEAR_COLOR_UNIFORM "uClearColor"
+#endif
+
 enum { DISPLAY_STRIDE = 1024, SPRITE_CAPACITY = 512, PATCHER_SIZE = 64 * 1024 };
 
 typedef enum { GPU_DATA, VERTEX_USSE, FRAGMENT_USSE } Mapping;
@@ -172,7 +176,7 @@ static int create_pipelines(GxmDevice *d)
     const SceGxmVertexStream clear_stream = {2 * sizeof(float), SCE_GXM_INDEX_SOURCE_INDEX_16BIT};
     rc = gxm_pipeline_create(&d->clear, d->patcher, vs, fs, &position, names, 1, &clear_stream, 1, false);
     if (rc < 0) return rc;
-    d->clear_color = sceGxmProgramFindParameterByName(fs, "uClearColor");
+    d->clear_color = sceGxmProgramFindParameterByName(fs, GXM_CLEAR_COLOR_UNIFORM);
     return d->clear_color ? 0 : -EINVAL;
 }
 
