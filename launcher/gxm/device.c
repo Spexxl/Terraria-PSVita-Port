@@ -41,6 +41,7 @@ struct GxmTexture {
     SceGxmRenderTarget *target;
     SceGxmColorSurface surface;
     unsigned width, height;
+    int format; /* FNA SurfaceFormat: 0=RGBA8, 4=DXT1, 5=DXT3, 6=DXT5 (stored decoded) */
 };
 
 struct GxmDepthStencil {
@@ -555,14 +556,16 @@ void gxm_destroy(GxmDevice *d)
     free(d);
 }
 
-int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height, const uint8_t *rgba, bool target)
+int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height, const uint8_t *rgba, bool target, int format)
 {
     *texture = NULL;
     if (!width || !height || width > 4096 || height > 4096 || (target && width % 8)) return -EINVAL;
+    if (format != 0 && format != 4 && format != 5 && format != 6) return -ENOTSUP;
     GxmTexture *t = calloc(1, sizeof(*t));
     if (!t) return -ENOMEM;
     t->width = width;
     t->height = height;
+    t->format = format;
     unsigned stride = (width + 7) & ~7u;
     int rc = allocate(&t->pixels, stride * height * 4, target, GPU_DATA);
     if (rc < 0) goto fail;
@@ -595,15 +598,113 @@ void gxm_destroy_texture(GxmDevice *d, GxmTexture *texture)
     free(texture);
 }
 
+/* DXT1/3/5 blocks decode to RGBA8 on upload; storage stays plain RGBA8. */
+static void expand565(unsigned color, uint8_t rgb[3])
+{
+    unsigned r = (color >> 11) & 31, g = (color >> 5) & 31, b = color & 31;
+    rgb[0] = (uint8_t)((r << 3) | (r >> 2));
+    rgb[1] = (uint8_t)((g << 2) | (g >> 4));
+    rgb[2] = (uint8_t)((b << 3) | (b >> 2));
+}
+
+static void decode_color_block(const uint8_t *src, bool allow_transparent,
+                               const uint8_t alpha[16], uint8_t out[16][4])
+{
+    unsigned c0 = src[0] | (src[1] << 8), c1 = src[2] | (src[3] << 8);
+    uint32_t bits = src[4] | (src[5] << 8) | (src[6] << 16) | ((uint32_t)src[7] << 24);
+    uint8_t rgb0[3], rgb1[3], palette[4][4];
+    expand565(c0, rgb0);
+    expand565(c1, rgb1);
+    memcpy(palette[0], rgb0, 3); palette[0][3] = 255;
+    memcpy(palette[1], rgb1, 3); palette[1][3] = 255;
+    if (c0 > c1 || !allow_transparent) {
+        for (unsigned ch = 0; ch < 3; ++ch) {
+            palette[2][ch] = (uint8_t)((2 * rgb0[ch] + rgb1[ch]) / 3);
+            palette[3][ch] = (uint8_t)((rgb0[ch] + 2 * rgb1[ch]) / 3);
+        }
+        palette[2][3] = palette[3][3] = 255;
+    } else {
+        for (unsigned ch = 0; ch < 3; ++ch)
+            palette[2][ch] = (uint8_t)((rgb0[ch] + rgb1[ch]) / 2);
+        palette[2][3] = 255;
+        palette[3][0] = palette[3][1] = palette[3][2] = palette[3][3] = 0;
+    }
+    for (unsigned i = 0; i < 16; ++i) {
+        memcpy(out[i], palette[(bits >> (2 * i)) & 3], 4);
+        if (alpha) out[i][3] = alpha[i];
+    }
+}
+
+static void decode_dxt_block(const uint8_t *src, int format, uint8_t out[16][4])
+{
+    if (format == 4) { /* DXT1 */
+        decode_color_block(src, true, NULL, out);
+    } else if (format == 5) { /* DXT3 */
+        uint8_t alpha[16];
+        for (unsigned i = 0; i < 16; ++i) {
+            uint8_t byte = src[i / 2];
+            alpha[i] = (uint8_t)(((i & 1) ? byte >> 4 : byte & 15) * 17);
+        }
+        decode_color_block(src + 8, false, alpha, out);
+    } else { /* DXT5 */
+        uint8_t alpha[16];
+        unsigned a0 = src[0], a1 = src[1];
+        uint64_t bits = 0;
+        for (unsigned i = 0; i < 6; ++i) bits |= (uint64_t)src[2 + i] << (8 * i);
+        unsigned table[8];
+        table[0] = a0; table[1] = a1;
+        if (a0 > a1) {
+            for (unsigned i = 0; i < 6; ++i) table[2 + i] = ((6 - i) * a0 + (i + 1) * a1) / 7;
+        } else {
+            for (unsigned i = 0; i < 4; ++i) table[2 + i] = ((4 - i) * a0 + (i + 1) * a1) / 5;
+            table[6] = 0; table[7] = 255;
+        }
+        for (unsigned i = 0; i < 16; ++i) alpha[i] = (uint8_t)table[(bits >> (3 * i)) & 7];
+        decode_color_block(src + 8, false, alpha, out);
+    }
+}
+
+void gxm_texture_size(const GxmTexture *texture, unsigned *width, unsigned *height)
+{
+    if (width) *width = texture ? texture->width : 0;
+    if (height) *height = texture ? texture->height : 0;
+}
+
 int gxm_upload_texture(GxmDevice *d, GxmTexture *t, unsigned x, unsigned y,
                        unsigned width, unsigned height, const void *rgba, unsigned length)
 {
-    if (!t || !rgba || d->in_scene || x > t->width || width > t->width - x ||
-        y > t->height || height > t->height - y || length < width * height * 4) return -EINVAL;
-    sceGxmFinish(d->context);
+    if (!t || !rgba || x > t->width || width > t->width - x ||
+        y > t->height || height > t->height - y) return -EINVAL;
+    unsigned block_bytes = t->format == 4 ? 8 : 16;
+    unsigned blocks_x = (width + 3) / 4, blocks_y = (height + 3) / 4;
+    if (t->format == 0 ? length < width * height * 4
+                       : length < blocks_x * blocks_y * block_bytes) return -EINVAL;
+    /* The game uploads textures mid-scene (asset loads inside Draw), as GL
+     * allows. Texture memory is uncached host memory and a texture being
+     * uploaded has not been drawn yet, so the copy is safe without a finish;
+     * idle uploads keep the finish so prior GPU reads complete first. */
+    if (!d->in_scene) sceGxmFinish(d->context);
     unsigned stride = (t->width + 7) & ~7u;
     uint8_t *dest = t->pixels.data;
     const uint8_t *source = rgba;
+    if (t->format != 0) {
+        for (unsigned by = 0; by < blocks_y; ++by) {
+            for (unsigned bx = 0; bx < blocks_x; ++bx) {
+                uint8_t texels[16][4];
+                decode_dxt_block(source + (by * blocks_x + bx) * block_bytes, t->format, texels);
+                for (unsigned dy = 0; dy < 4; ++dy) {
+                    if (by * 4 + dy >= height) break;
+                    unsigned py = y + by * 4 + dy;
+                    for (unsigned dx = 0; dx < 4; ++dx) {
+                        if (bx * 4 + dx >= width) break;
+                        unsigned px = x + bx * 4 + dx;
+                        memcpy(dest + (py * stride + px) * 4, texels[dy * 4 + dx], 4);
+                    }
+                }
+            }
+        }
+        return 0;
+    }
     for (unsigned row = 0; row < height; ++row) {
         memcpy(dest + ((y + row) * stride + x) * 4, source + row * width * 4, width * 4);
     }

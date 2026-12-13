@@ -1,5 +1,6 @@
 #include "fna3d.h"
 #include "mojoshader.h"
+#include <psp2/kernel/clib.h>
 
 #include <errno.h>
 #include <stdlib.h>
@@ -131,6 +132,14 @@ void FNA3D_CreateEffect(FNA3D_Device *d, const unsigned char *bytes, uint32_t le
     }
     *result = effect;
     *data = effect->effect;
+    {
+        const MOJOSHADER_effect *parsed = effect->effect;
+        sceClibPrintf("GXM CreateEffect ok: errors=%d params=%d techniques=%d objects=%d (param=%u value=%u typeinfo=%u)\n",
+                      parsed->error_count, parsed->param_count,
+                      parsed->technique_count, parsed->object_count,
+                      (unsigned)sizeof(MOJOSHADER_effectParam), (unsigned)sizeof(MOJOSHADER_effectValue),
+                      (unsigned)sizeof(MOJOSHADER_symbolTypeInfo));
+    }
 }
 
 void FNA3D_SetEffectTechnique(FNA3D_Device *d, FNA3D_Effect *effect, const void *technique)

@@ -67,7 +67,8 @@ typedef struct {
     int32_t max_anisotropy, max_mip_level;
 } FNA3D_SamplerState;
 
-enum { FNA3D_COLOR = 0, FNA3D_DEPTH_NONE = 0, FNA3D_CLEAR_TARGET = 1 };
+enum { FNA3D_COLOR = 0, FNA3D_DXT1 = 4, FNA3D_DXT3 = 5, FNA3D_DXT5 = 6 };
+enum { FNA3D_DEPTH_NONE = 0, FNA3D_CLEAR_TARGET = 1 };
 enum { FNA3D_CLEAR_DEPTH = 2, FNA3D_CLEAR_STENCIL = 4 };
 enum { FNA3D_SETDATA_DISCARD = 1 };
 

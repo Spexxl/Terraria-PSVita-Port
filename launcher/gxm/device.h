@@ -44,9 +44,10 @@ typedef struct {
 int gxm_create(GxmDevice **device);
 void gxm_destroy(GxmDevice *device);
 int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height,
-                       const uint8_t *rgba, bool target);
+                       const uint8_t *rgba, bool target, int format);
 int gxm_upload_texture(GxmDevice *device, GxmTexture *texture, unsigned x, unsigned y,
                        unsigned width, unsigned height, const void *rgba, unsigned length);
+void gxm_texture_size(const GxmTexture *texture, unsigned *width, unsigned *height);
 void gxm_destroy_texture(GxmDevice *device, GxmTexture *texture);
 int gxm_depth_stencil_create(GxmDepthStencil **depth, unsigned width, unsigned height, int format);
 void gxm_depth_stencil_destroy(GxmDepthStencil *depth);
