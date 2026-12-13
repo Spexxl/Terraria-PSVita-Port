@@ -212,7 +212,7 @@ screenshot() {
     id="$(pick_window)" || die "no visible app window to capture (run a graphical app first)"
     have_host ffmpeg || die "ffmpeg is not available on the host"
     host_env DISPLAY="$DISPLAY_NUM" XAUTHORITY="$AUTH" ffmpeg -y -loglevel error \
-        -f x11grab -window_id "$id" -i "$DISPLAY_NUM" -frames:v 1 -update 1 "$file"
+        -f x11grab -draw_mouse 0 -window_id "$id" -i "$DISPLAY_NUM" -frames:v 1 -update 1 "$file"
     printf '%s\n' "$file"
 }
 
