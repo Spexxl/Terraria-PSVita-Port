@@ -1,4 +1,4 @@
-The native probe embeds the unmodified texture vertex and fragment GXP shaders
+The native probe embeds the unmodified texture and clear GXP shaders
 from the SDL3 distribution installed in VitaSDK.
 
 Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>

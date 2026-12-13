@@ -1,4 +1,5 @@
 #include "device.h"
+#include "pipeline.h"
 
 #include <errno.h>
 #include <psp2/display.h>
@@ -10,6 +11,8 @@
 
 extern const unsigned char gxm_shader_texture_v[];
 extern const unsigned char gxm_shader_texture_f[];
+extern const unsigned char gxm_shader_clear_v[];
+extern const unsigned char gxm_shader_clear_f[];
 
 enum { DISPLAY_STRIDE = 1024, SPRITE_CAPACITY = 512, PATCHER_SIZE = 64 * 1024 };
 
@@ -44,15 +47,13 @@ struct GxmDevice {
     bool initialized, in_scene, screen_ready;
     GpuBlock vdm, vertex, fragment, fragment_usse;
     GpuBlock patcher_data, patcher_vertex, patcher_fragment;
-    GpuBlock vertices, indices;
+    GpuBlock vertices, indices, clear_vertices;
     void *context_host;
     SceGxmContext *context;
     SceGxmRenderTarget *screen;
     SceGxmShaderPatcher *patcher;
-    SceGxmShaderPatcherId vertex_id, fragment_id;
-    SceGxmVertexProgram *sprite_vertex;
-    SceGxmFragmentProgram *sprite_fragment[GXM_BLEND_COUNT];
-    const SceGxmProgramParameter *matrix;
+    GxmPipeline sprite, clear;
+    const SceGxmProgramParameter *matrix, *clear_color;
     DisplayBuffer display[2];
     unsigned front, width, height, sprites_used;
     GxmTexture *active_target;
@@ -117,7 +118,7 @@ static int color_surface(SceGxmColorSurface *surface, unsigned width, unsigned h
                                   SCE_GXM_OUTPUT_REGISTER_SIZE_32BIT, width, height, stride, data);
 }
 
-static int sprite_programs(GxmDevice *d)
+static int create_pipelines(GxmDevice *d)
 {
     const SceGxmProgram *vs = (const SceGxmProgram *)gxm_shader_texture_v;
     const SceGxmProgram *fs = (const SceGxmProgram *)gxm_shader_texture_f;
@@ -128,31 +129,20 @@ static int sprite_programs(GxmDevice *d)
         {0, offsetof(Vertex, rgba), SCE_GXM_ATTRIBUTE_FORMAT_F32, 4, 0},
     };
     int rc;
-    if ((rc = sceGxmProgramCheck(vs)) < 0 || (rc = sceGxmProgramCheck(fs)) < 0) return rc;
-    for (unsigned i = 0; i < 3; ++i) {
-        const SceGxmProgramParameter *parameter = sceGxmProgramFindParameterByName(vs, names[i]);
-        if (!parameter) return -EINVAL;
-        layout[i].regIndex = sceGxmProgramParameterGetResourceIndex(parameter);
-    }
+    const SceGxmVertexStream stream = {sizeof(Vertex), SCE_GXM_INDEX_SOURCE_INDEX_16BIT};
+    rc = gxm_pipeline_create(&d->sprite, d->patcher, vs, fs, layout, names, 3, &stream, 1, true);
+    if (rc < 0) return rc;
     d->matrix = sceGxmProgramFindParameterByName(vs, "wvp");
     if (!d->matrix) return -EINVAL;
-    const SceGxmVertexStream stream = {sizeof(Vertex), SCE_GXM_INDEX_SOURCE_INDEX_16BIT};
-    SceGxmBlendInfo blend = {
-        .colorMask = SCE_GXM_COLOR_MASK_ALL,
-        .colorFunc = SCE_GXM_BLEND_FUNC_ADD, .alphaFunc = SCE_GXM_BLEND_FUNC_ADD,
-        .colorSrc = SCE_GXM_BLEND_FACTOR_SRC_ALPHA, .colorDst = SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-        .alphaSrc = SCE_GXM_BLEND_FACTOR_ONE, .alphaDst = SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-    };
-    if ((rc = sceGxmShaderPatcherRegisterProgram(d->patcher, vs, &d->vertex_id)) < 0 ||
-        (rc = sceGxmShaderPatcherRegisterProgram(d->patcher, fs, &d->fragment_id)) < 0 ||
-        (rc = sceGxmShaderPatcherCreateVertexProgram(d->patcher, d->vertex_id, layout, 3, &stream, 1, &d->sprite_vertex)) < 0 ||
-        (rc = sceGxmShaderPatcherCreateFragmentProgram(d->patcher, d->fragment_id, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4,
-                                                      SCE_GXM_MULTISAMPLE_NONE, NULL, vs, &d->sprite_fragment[GXM_BLEND_OPAQUE])) < 0 ||
-        (rc = sceGxmShaderPatcherCreateFragmentProgram(d->patcher, d->fragment_id, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4,
-                                                      SCE_GXM_MULTISAMPLE_NONE, &blend, vs, &d->sprite_fragment[GXM_BLEND_STRAIGHT])) < 0) return rc;
-    blend.colorSrc = SCE_GXM_BLEND_FACTOR_ONE;
-    return sceGxmShaderPatcherCreateFragmentProgram(d->patcher, d->fragment_id, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4,
-                                                    SCE_GXM_MULTISAMPLE_NONE, &blend, vs, &d->sprite_fragment[GXM_BLEND_PREMULTIPLIED]);
+
+    vs = (const SceGxmProgram *)gxm_shader_clear_v;
+    fs = (const SceGxmProgram *)gxm_shader_clear_f;
+    SceGxmVertexAttribute position = {0, 0, SCE_GXM_ATTRIBUTE_FORMAT_F32, 2, 0};
+    const SceGxmVertexStream clear_stream = {2 * sizeof(float), SCE_GXM_INDEX_SOURCE_INDEX_16BIT};
+    rc = gxm_pipeline_create(&d->clear, d->patcher, vs, fs, &position, names, 1, &clear_stream, 1, false);
+    if (rc < 0) return rc;
+    d->clear_color = sceGxmProgramFindParameterByName(fs, "uClearColor");
+    return d->clear_color ? 0 : -EINVAL;
 }
 
 int gxm_create(GxmDevice **device)
@@ -174,6 +164,7 @@ int gxm_create(GxmDevice **device)
         (rc = allocate(&d->patcher_data, PATCHER_SIZE, false, GPU_DATA)) < 0 ||
         (rc = allocate(&d->patcher_vertex, PATCHER_SIZE, false, VERTEX_USSE)) < 0 ||
         (rc = allocate(&d->patcher_fragment, PATCHER_SIZE, false, FRAGMENT_USSE)) < 0 ||
+        (rc = allocate(&d->clear_vertices, 6 * sizeof(float), false, GPU_DATA)) < 0 ||
         (rc = allocate(&d->vertices, SPRITE_CAPACITY * 4 * sizeof(Vertex), false, GPU_DATA)) < 0 ||
         (rc = allocate(&d->indices, SPRITE_CAPACITY * 6 * sizeof(uint16_t), false, GPU_DATA)) < 0) goto fail;
 
@@ -193,7 +184,7 @@ int gxm_create(GxmDevice **device)
     };
     if ((rc = sceGxmCreateContext(&context, &d->context)) < 0 ||
         (rc = sceGxmShaderPatcherCreate(&patcher, &d->patcher)) < 0 ||
-        (rc = sprite_programs(d)) < 0 ||
+        (rc = create_pipelines(d)) < 0 ||
         (rc = render_target(&d->screen, GXM_SCREEN_WIDTH, GXM_SCREEN_HEIGHT)) < 0) goto fail;
 
     for (unsigned i = 0; i < 2; ++i) {
@@ -208,6 +199,8 @@ int gxm_create(GxmDevice **device)
         uint16_t quad[] = {v, v + 1, v + 2, v + 2, v + 1, v + 3};
         memcpy(indices + i * 6, quad, sizeof(quad));
     }
+    const float clear_vertices[] = {-1, -1, 3, -1, -1, 3};
+    memcpy(d->clear_vertices.data, clear_vertices, sizeof(clear_vertices));
     *device = d;
     return 0;
 
@@ -226,12 +219,8 @@ void gxm_destroy(GxmDevice *d)
         sceGxmDestroyContext(d->context);
     }
     if (d->patcher) {
-        for (unsigned i = 0; i < GXM_BLEND_COUNT; ++i) {
-            if (d->sprite_fragment[i]) sceGxmShaderPatcherReleaseFragmentProgram(d->patcher, d->sprite_fragment[i]);
-        }
-        if (d->sprite_vertex) sceGxmShaderPatcherReleaseVertexProgram(d->patcher, d->sprite_vertex);
-        if (d->fragment_id) sceGxmShaderPatcherUnregisterProgram(d->patcher, d->fragment_id);
-        if (d->vertex_id) sceGxmShaderPatcherUnregisterProgram(d->patcher, d->vertex_id);
+        gxm_pipeline_release(&d->clear);
+        gxm_pipeline_release(&d->sprite);
         sceGxmShaderPatcherDestroy(d->patcher);
     }
     if (d->screen) sceGxmDestroyRenderTarget(d->screen);
@@ -241,6 +230,7 @@ void gxm_destroy(GxmDevice *d)
     }
     release(&d->indices);
     release(&d->vertices);
+    release(&d->clear_vertices);
     release(&d->patcher_fragment);
     release(&d->patcher_vertex);
     release(&d->patcher_data);
@@ -312,6 +302,16 @@ int gxm_begin(GxmDevice *d, GxmTexture *target)
     return 0;
 }
 
+int gxm_clear_color(GxmDevice *d, const float rgba[4])
+{
+    if (!d->in_scene) return -EINVAL;
+    const GxmUniform color = {d->clear_color, rgba, 4};
+    int rc;
+    if ((rc = gxm_pipeline_bind(d->context, &d->clear, GXM_BLEND_OPAQUE, NULL, 0, &color, 1)) < 0 ||
+        (rc = sceGxmSetVertexStream(d->context, 0, d->clear_vertices.data)) < 0) return rc;
+    return sceGxmDraw(d->context, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, d->indices.data, 3);
+}
+
 int gxm_draw(GxmDevice *d, const GxmTexture *t, const GxmSprite *sprites, unsigned count, GxmBlend blend)
 {
     if (!d->in_scene || !t || t == d->active_target || (unsigned)blend >= GXM_BLEND_COUNT ||
@@ -333,12 +333,9 @@ int gxm_draw(GxmDevice *d, const GxmTexture *t, const GxmSprite *sprites, unsign
         memcpy(vertices + i * 4, quad, sizeof(quad));
     }
     static const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    void *uniforms;
-    sceGxmSetVertexProgram(d->context, d->sprite_vertex);
-    sceGxmSetFragmentProgram(d->context, d->sprite_fragment[blend]);
+    const GxmUniform matrix = {d->matrix, identity, 16};
     int rc;
-    if ((rc = sceGxmReserveVertexDefaultUniformBuffer(d->context, &uniforms)) < 0 ||
-        (rc = sceGxmSetUniformDataF(uniforms, d->matrix, 0, 16, identity)) < 0 ||
+    if ((rc = gxm_pipeline_bind(d->context, &d->sprite, blend, &matrix, 1, NULL, 0)) < 0 ||
         (rc = sceGxmSetVertexStream(d->context, 0, vertices)) < 0 ||
         (rc = sceGxmSetFragmentTexture(d->context, 0, &t->texture)) < 0) return rc;
     rc = sceGxmDraw(d->context, SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_INDEX_FORMAT_U16, d->indices.data, count * 6);

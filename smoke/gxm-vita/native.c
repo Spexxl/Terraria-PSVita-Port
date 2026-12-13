@@ -24,12 +24,11 @@ int main(void)
     const uint8_t white_pixel[] = {255, 255, 255, 255};
     const uint8_t pixels[] = {0, 240, 0, 128, 240, 0, 0, 255, 0, 0, 0, 0, 240, 240, 0, 255};
     const uint8_t premultiplied_pixel[] = {0, 120, 0, 128};
-    const GxmSprite blue = {0, 0, 256, 128, 0, 0, 1, 1, 0, 0, 200.0f / 255, 1};
+    const float blue[] = {0, 0, 200.0f / 255, 1};
     const GxmSprite fill = {0, 0, 256, 128, 0, 0, 1, 1, 1, 1, 1, 1};
     const GxmSprite premultiplied_quad = {64, 0, 64, 64, 0, 0, 1, 1, 1, 1, 1, 1};
     const GxmSprite restore_blue = {64, 0, 64, 64, 0, 0, 1, 1, 0, 0, 200.0f / 255, 1};
-    const GxmSprite backdrop = {0, 0, GXM_SCREEN_WIDTH, GXM_SCREEN_HEIGHT, 0, 0, 1, 1,
-                                20.0f / 255, 20.0f / 255, 20.0f / 255, 1};
+    const float backdrop[] = {20.0f / 255, 20.0f / 255, 20.0f / 255, 1};
     const GxmSprite tiles[] = {
         {224, 144, 256, 256, 0, 0, 0.5f, 1, 1, 1, 1, 1},
         {480, 144, 256, 256, 0.5f, 0, 1, 1, 1, 1, 1, 1},
@@ -46,14 +45,14 @@ int main(void)
     for (unsigned frame = 0; frame < 8; ++frame) {
         step = "offscreen scene";
         if ((rc = gxm_begin(device, target)) < 0 ||
-            (rc = gxm_draw(device, white, &blue, 1, GXM_BLEND_OPAQUE)) < 0 ||
+            (rc = gxm_clear_color(device, blue)) < 0 ||
             (rc = gxm_draw(device, sprite, &fill, 1, GXM_BLEND_STRAIGHT)) < 0 ||
             (rc = gxm_draw(device, white, &restore_blue, 1, GXM_BLEND_OPAQUE)) < 0 ||
             (rc = gxm_draw(device, premultiplied, &premultiplied_quad, 1, GXM_BLEND_PREMULTIPLIED)) < 0 ||
             (rc = gxm_end(device)) < 0) goto done;
         step = "display scene";
         if ((rc = gxm_begin(device, NULL)) < 0 ||
-            (rc = gxm_draw(device, white, &backdrop, 1, GXM_BLEND_OPAQUE)) < 0 ||
+            (rc = gxm_clear_color(device, backdrop)) < 0 ||
             (rc = gxm_draw(device, target, tiles, 2, GXM_BLEND_OPAQUE)) < 0 ||
             (rc = gxm_end(device)) < 0) goto done;
         step = "present";

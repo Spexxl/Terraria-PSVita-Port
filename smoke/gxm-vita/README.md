@@ -2,10 +2,11 @@
 
 `make test-gxm-native` builds and runs the direct SceGxm probe (title ID
 `TRRA00004`). It tests indexed sprite batches, alpha blending, a render target,
-changing the viewport between passes, and display swaps. The test checks six
+switching between the clear and sprite shader pairs, changing the viewport
+between passes, and display swaps. The test checks six
 pixels in a Vita3K screenshot as well as the guest log after eight frames.
 The guest links neither SDL3 nor vitaGL. The build extracts two compiled
-sprite shaders from the SDK's SDL3 archive and includes their license notice.
+shader pairs from the SDK's SDL3 archive and includes their license notice.
 
 `make smoke-gxm-native` builds just the VPK. `make test-gxm-native` starts its
 own virtual display and uses a temporary Vita3K profile and cache. The build
@@ -13,7 +14,10 @@ and test scripts remove intermediates on exit and keep only the latest VPK
 and verified capture under `work/gxm-native`. Use `make clean-gxm` to remove
 those outputs and the original SDL probe build after testing.
 
-The native device lives in `launcher/gxm/`. It currently supports RGBA8
+The native device lives in `launcher/gxm/`. The pipeline code registers pairs
+of native GXP programs, binds vertex attributes by name, and uploads constants
+to the vertex and fragment stages. The probe exercises vertex transform and
+fragment clear-color constants. The device currently supports RGBA8
 textures, one offscreen color target per scene, and opaque, straight-alpha or premultiplied-alpha
 sprite batches. It synchronizes the GPU before reusing its bounded vertex
 arena, so the probe is not a performance benchmark. The game runtime still

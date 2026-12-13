@@ -28,6 +28,7 @@ int gxm_create_texture(GxmTexture **texture, unsigned width, unsigned height,
                        const uint8_t *rgba, bool target);
 void gxm_destroy_texture(GxmDevice *device, GxmTexture *texture);
 int gxm_begin(GxmDevice *device, GxmTexture *target);
+int gxm_clear_color(GxmDevice *device, const float rgba[4]);
 int gxm_draw(GxmDevice *device, const GxmTexture *texture, const GxmSprite *sprites,
              unsigned count, GxmBlend blend);
 int gxm_end(GxmDevice *device);
