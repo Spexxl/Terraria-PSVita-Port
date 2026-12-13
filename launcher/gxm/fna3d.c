@@ -196,14 +196,13 @@ void FNA3D_SetRenderTargets(FNA3D_Device *d, const FNA3D_RenderTargetBinding *ta
         (count && (!targets || targets->type || targets->levels != 1 || targets->samples ||
                    !targets->texture || targets->color_buffer)) ||
         (bound && (!bound->depth || bound->format != depth_format)) ||
-        (!bound && count && depth_format != FNA3D_DEPTH_NONE) ||
-        (!count && (bound || depth_format != FNA3D_DEPTH_NONE))) {
+        (!bound && depth_format != FNA3D_DEPTH_NONE)) {
         d->error = -ENOTSUP;
         return;
     }
-    /* The backbuffer always uses the presentation depth surface. */
+    /* Without an explicit buffer the backbuffer uses the presentation depth. */
     FNA3D_Texture *target = count ? targets->texture : NULL;
-    GxmDepthStencil *depth = count ? (bound ? bound->surface : NULL) : d->screen_depth;
+    GxmDepthStencil *depth = bound ? bound->surface : (count ? NULL : d->screen_depth);
     FNA3D_Renderbuffer *next_bound = count ? bound : NULL;
     if ((target != d->target || depth != d->depth) && end(d)) {
         d->target = target;

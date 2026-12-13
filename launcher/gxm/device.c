@@ -310,14 +310,15 @@ int gxm_texture_set_sampler(GxmTexture *texture, int filter, int address_u, int 
     int rc;
     if ((rc = sceGxmTextureSetMagFilter(&texture->texture, mag[filter])) < 0 ||
         (rc = sceGxmTextureSetMinFilter(&texture->texture, min[filter])) < 0 ||
-        (rc = sceGxmTextureSetMipFilter(&texture->texture, SCE_GXM_TEXTURE_MIP_FILTER_DISABLED)) < 0 ||
-        (rc = sceGxmTextureSetUAddrMode(&texture->texture, address[address_u])) < 0 ||
-        (rc = sceGxmTextureSetVAddrMode(&texture->texture, address[address_v])) < 0) return rc;
+        (rc = sceGxmTextureSetMipFilter(&texture->texture, SCE_GXM_TEXTURE_MIP_FILTER_DISABLED)) < 0) return rc;
+    /* Vita3K stubs the address-mode setters with SCE_GXM_ERROR_UNSUPPORTED;
+     * write the descriptor bitfields directly, as vitaGL does. */
+    texture->texture.generic.uaddr_mode = address[address_u];
+    texture->texture.generic.vaddr_mode = address[address_v];
     if (lod_bias != 0) {
-        /* The LOD bias field is fixed-point; approximate to the nearest hardware step. */
         float scaled = lod_bias * 16.0f;
-        unsigned fixed = scaled <= 0 ? 0 : scaled > 255 ? 255 : (unsigned)(scaled + 0.5f);
-        if ((rc = sceGxmTextureSetLodBias(&texture->texture, fixed)) < 0) return rc;
+        unsigned fixed = scaled <= 0 ? 0 : scaled > 63 ? 63 : (unsigned)(scaled + 0.5f);
+        texture->texture.generic.lod_bias = fixed;
     }
     return 0;
 }
