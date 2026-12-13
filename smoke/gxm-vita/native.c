@@ -97,6 +97,10 @@ int main(void)
 
     const FNA3D_RenderTargetBinding binding = {.width = 256, .height = 128, .levels = 1, .texture = target};
     for (unsigned frame = 0; frame < 8; ++frame) {
+        step = "first backbuffer scene";
+        FNA3D_SetViewport(device, &full_viewport);
+        FNA3D_Clear(device, FNA3D_CLEAR_TARGET, backdrop, 1, 0);
+        if ((rc = gxm_fna_error(device)) < 0) goto done;
         step = "offscreen scene";
         FNA3D_SetRenderTargets(device, &binding, 1, offscreen_depth, 1, 0);
         FNA3D_SetViewport(device, &target_viewport);
@@ -105,10 +109,10 @@ int main(void)
         gxm_fna_draw_sprites(device, white, &restore_blue, 1, GXM_BLEND_OPAQUE);
         gxm_fna_draw_sprites(device, premultiplied, &premultiplied_quad, 1, GXM_BLEND_PREMULTIPLIED);
         if ((rc = gxm_fna_error(device)) < 0) goto done;
-        step = "display scene";
+        step = "reopen backbuffer";
         FNA3D_SetRenderTargets(device, NULL, 0, NULL, FNA3D_DEPTH_NONE, 0);
         FNA3D_SetViewport(device, &full_viewport);
-        FNA3D_Clear(device, FNA3D_CLEAR_TARGET | FNA3D_CLEAR_DEPTH, backdrop, 1, 0);
+        FNA3D_Clear(device, FNA3D_CLEAR_DEPTH, backdrop, 1, 0);
         /* Same-depth pairs: Less must keep the first quad, LessEqual replaces it. */
         FNA3D_SetDepthStencilState(device, &depth_less_equal);
         gxm_fna_draw_sprites(device, white, &red_left, 1, GXM_BLEND_OPAQUE);
