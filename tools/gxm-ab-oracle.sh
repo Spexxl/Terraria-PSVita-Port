@@ -50,8 +50,13 @@ if [ "$CASE" != "menu" ] && [ "$CASE" != "world" ]; then
     [ -f "$FXB_SRC" ] || { printf 'ERROR: missing %s (run make inspect-gxm-effects)\n' "$FXB_SRC" >&2; exit 1; }
 fi
 
-VITA_DATA="$ROOT/work/vita3k-data/Vita3K/Vita3K/ux0/data/Terraria"
-VITA3K_LOG="$ROOT/work/vita3k-virtual.log"
+# Isolated runs: point VITA3K_VIRTUAL_WORK at a private copy of work/ (its own
+# vita3k-data, display-runtime and log) so parallel QA sessions never share one
+# emulator instance. VITA3K_DATA_DIR overrides the game data folder alone.
+VIRTUAL_WORK="${VITA3K_VIRTUAL_WORK:-$ROOT/work}"
+export VITA3K_VIRTUAL_WORK="$VIRTUAL_WORK"
+VITA_DATA="${VITA3K_DATA_DIR:-$VIRTUAL_WORK/vita3k-data/Vita3K/Vita3K/ux0/data/Terraria}"
+VITA3K_LOG="$VIRTUAL_WORK/vita3k-virtual.log"
 RUNNER="$ROOT/tools/vita3k-virtual.sh"
 CSC="$(dirname "$(readlink -f "$(command -v dotnet)")")/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll"
 MONO_HOST="${MONO_HOST:-$ROOT/external/mono-6.14.1/usr/bin/mono-sgen}"
@@ -95,224 +100,6 @@ run_menu_gxm_leg() {
         exit 1
     fi
 }
-
-run_world_gxm_leg() {
-    mkdir -p "$VITA_DATA"
-    rm -f "$VITA_DATA/managed.log" "$VITA_DATA/launcher.log"
-    cleanup_world() {
-        bash "$RUNNER" stop >/dev/null 2>&1 || true
-    }
-    trap cleanup_world EXIT
-
-    printf '==> Booting Terraria (TRRA00002) in Vita3K virtual display for world case\n'
-    bash "$RUNNER" run --frontend sdl -l 2 -r TRRA00002
-
-    local menu_ok=0
-    for _ in $(seq 1 180); do
-        if [ -f "$VITA_DATA/managed.log" ] && grep -qE 'Vita: drew (main menu|menu frame)' "$VITA_DATA/managed.log" 2>/dev/null; then
-            menu_ok=1
-            break
-        fi
-        if grep -qE 'SIGSEGV|Unhandled|FATAL|ExceptionRaised' "$VITA3K_LOG" 2>/dev/null; then
-            break
-        fi
-        sleep 0.5
-    done
-
-    if [ "$menu_ok" -eq 1 ]; then
-        sleep 2
-        local win
-        win="$(bash "$RUNNER" windows | awk '/960/{print $1; exit}')"
-        for _ in 1 2 3; do
-            [ -n "$win" ] || break
-            bash "$RUNNER" exec env LD_LIBRARY_PATH="$ROOT/tools/xdotool/usr/lib64" \
-                "$ROOT/tools/xdotool/usr/bin/xdotool" windowfocus --sync "$win" keydown x >/dev/null 2>&1 || true
-            sleep 0.2
-            bash "$RUNNER" exec env LD_LIBRARY_PATH="$ROOT/tools/xdotool/usr/lib64" \
-                "$ROOT/tools/xdotool/usr/bin/xdotool" keyup x >/dev/null 2>&1 || true
-            sleep 1.5
-        done
-    fi
-
-    local world_ok=0
-    for _ in $(seq 1 60); do
-        if [ -f "$VITA_DATA/managed.log" ] && grep -q 'Vita: drew gameplay frame' "$VITA_DATA/managed.log" 2>/dev/null; then
-            world_ok=1
-            break
-        fi
-        if grep -qE 'SIGSEGV|Unhandled|FATAL|ExceptionRaised|The app exited' "$VITA3K_LOG" 2>/dev/null; then
-            break
-        fi
-        sleep 0.5
-    done
-
-    sleep 0.5
-    bash "$RUNNER" screenshot "$OUT_DIR/gxm-window.png" >/dev/null 2>&1 || true
-    cp -f "$VITA3K_LOG" "$OUT_DIR/gxm.log" || true
-    [ -f "$VITA_DATA/launcher.log" ] && cp -f "$VITA_DATA/launcher.log" "$OUT_DIR/gxm-launcher.log" || true
-    [ -f "$VITA_DATA/managed.log" ] && cp -f "$VITA_DATA/managed.log" "$OUT_DIR/managed.log" || true
-    [ -f "$VITA_DATA/client-crashlog.txt" ] && cp -f "$VITA_DATA/client-crashlog.txt" "$OUT_DIR/client-crashlog.txt" || true
-    bash "$RUNNER" stop
-    trap - EXIT
-
-    if [ "$world_ok" -ne 1 ]; then
-        printf 'ERROR: World did not reach "Vita: drew gameplay frame" (see %s/gxm.log and %s/managed.log)\n' "$OUT_DIR" "$OUT_DIR" >&2
-        exit 1
-    fi
-}
-
-if [ "$CASE" = "world" ]; then
-    if [ "$SKIP_GXM" -eq 0 ]; then
-        run_world_gxm_leg
-    fi
-    [ -f "$OUT_DIR/gxm-window.png" ] || { printf 'ERROR: missing %s/gxm-window.png\n' "$OUT_DIR" >&2; exit 2; }
-    python3 - "$OUT_DIR/gxm-window.png" "$OUT_DIR/gxm.png" "$OUT_DIR/report.txt" "$OUT_DIR/managed.log" <<'PY'
-import math, os, subprocess, sys
-
-path_win, path_gxm, path_report, path_log = sys.argv[1:5]
-size = subprocess.check_output(
-    ["ffprobe", "-v", "error", "-select_streams", "v:0",
-     "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", path_win], text=True
-).strip()
-ww, wh = map(int, size.split("x"))
-raw = subprocess.check_output(
-    ["ffmpeg", "-v", "error", "-i", path_win, "-frames:v", "1",
-     "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
-)
-rw, rh = 960, 544
-ox, oy = max(0, (ww - rw) // 2), max(0, wh - rh - 58)
-if ww == rw and wh == rh:
-    ox, oy = 0, 0
-r_gxm = bytearray(rw * rh * 3)
-for y in range(rh):
-    s = ((oy + y) * ww + ox) * 3
-    r_gxm[y * rw * 3:(y + 1) * rw * 3] = raw[s:s + rw * 3]
-subprocess.run(
-    ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-     "-s", f"{rw}x{rh}", "-i", "-", path_gxm], input=bytes(r_gxm), check=True
-)
-
-def region_stats(x0, y0, x1, y1):
-    colors = set()
-    lums = []
-    for y in range(y0, y1, 2):
-        for x in range(x0, x1, 2):
-            i = (y * rw + x) * 3
-            r, g, b = r_gxm[i], r_gxm[i + 1], r_gxm[i + 2]
-            colors.add((r >> 3, g >> 3, b >> 3))
-            lums.append(0.299 * r + 0.587 * g + 0.114 * b)
-    mean = sum(lums) / len(lums)
-    std = math.sqrt(sum((v - mean) ** 2 for v in lums) / len(lums))
-    return len(colors), mean, std
-
-full_c, full_m, full_s = region_stats(0, 0, rw, rh)
-sky_c, sky_m, sky_s = region_stats(0, 0, rw, 160)
-tiles_c, tiles_m, tiles_s = region_stats(100, 300, 860, 520)
-player_c, player_m, player_s = region_stats(420, 220, 540, 340)
-hud_c, hud_m, hud_s = region_stats(0, 0, 460, 90)
-log_ok = os.path.isfile(path_log) and ("Vita: drew gameplay frame" in open(path_log, errors="ignore").read())
-
-checks = [
-    ("non_empty_frame", full_c >= 64 and full_s > 10.0, f"colors={full_c} std={full_s:.2f}"),
-    ("sky_region", sky_c >= 8 and sky_m > 20.0, f"colors={sky_c} mean_lum={sky_m:.2f}"),
-    ("tiles_region", tiles_c >= 16 and tiles_s > 8.0, f"colors={tiles_c} std={tiles_s:.2f}"),
-    ("player_region", player_c >= 12 and player_s > 8.0, f"colors={player_c} std={player_s:.2f}"),
-    ("hud_region", hud_c >= 12 and hud_s > 8.0, f"colors={hud_c} std={hud_s:.2f}"),
-    ("managed_log_world", log_ok, "Vita: drew gameplay frame"),
-]
-lines = ["GXM Visual Oracle Structural Report — Case: world"]
-failed = 0
-for name, ok, info in checks:
-    status = "PASS" if ok else "FAIL"
-    if not ok:
-        failed += 1
-    lines.append(f"  [{status}] {name}: {info}")
-report = "\n".join(lines) + "\n"
-open(path_report, "w", encoding="utf-8").write(report)
-print(report, end="")
-sys.exit(1 if failed else 0)
-PY
-    exit $?
-fi
-
-if [ "$CASE" = "menu" ]; then
-    if [ "$SKIP_GXM" -eq 0 ]; then
-        run_menu_gxm_leg
-    fi
-    [ -f "$OUT_DIR/gxm-window.png" ] || { printf 'ERROR: missing %s/gxm-window.png\n' "$OUT_DIR" >&2; exit 2; }
-    python3 - "$OUT_DIR/gxm-window.png" "$OUT_DIR/gxm.png" "$OUT_DIR/report.txt" "$OUT_DIR/managed.log" <<'PY'
-import math, os, subprocess, sys
-
-path_win, path_gxm, path_report, path_log = sys.argv[1:5]
-size = subprocess.check_output(
-    ["ffprobe", "-v", "error", "-select_streams", "v:0",
-     "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0", path_win], text=True
-).strip()
-ww, wh = map(int, size.split("x"))
-raw = subprocess.check_output(
-    ["ffmpeg", "-v", "error", "-i", path_win, "-frames:v", "1",
-     "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
-)
-rw, rh = 960, 544
-ox, oy = max(0, (ww - rw) // 2), max(0, wh - rh - 58)
-if ww == rw and wh == rh:
-    ox, oy = 0, 0
-r_gxm = bytearray(rw * rh * 3)
-for y in range(rh):
-    s = ((oy + y) * ww + ox) * 3
-    r_gxm[y * rw * 3:(y + 1) * rw * 3] = raw[s:s + rw * 3]
-subprocess.run(
-    ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-     "-s", f"{rw}x{rh}", "-i", "-", path_gxm], input=bytes(r_gxm), check=True
-)
-
-def region_stats(x0, y0, x1, y1):
-    colors = set()
-    lums = []
-    bright = 0
-    for y in range(y0, y1, 2):
-        for x in range(x0, x1, 2):
-            i = (y * rw + x) * 3
-            r, g, b = r_gxm[i], r_gxm[i + 1], r_gxm[i + 2]
-            colors.add((r >> 3, g >> 3, b >> 3))
-            lum = 0.299 * r + 0.587 * g + 0.114 * b
-            lums.append(lum)
-            if lum > 160:
-                bright += 1
-    mean = sum(lums) / len(lums)
-    std = math.sqrt(sum((v - mean) ** 2 for v in lums) / len(lums))
-    return len(colors), mean, std, bright
-
-full_c, full_m, full_s, _ = region_stats(0, 0, rw, rh)
-sky_c, sky_m, sky_s, _ = region_stats(0, 20, rw, 140)
-logo_c, logo_m, logo_s, logo_b = region_stats(200, 20, 760, 180)
-menu_c, menu_m, menu_s, menu_b = region_stats(260, 200, 700, 460)
-log_ok = True
-if os.path.isfile(path_log):
-    txt = open(path_log, errors="ignore").read()
-    log_ok = ("Vita: drew menu frame" in txt) or ("Vita: drew main menu" in txt)
-
-checks = [
-    ("non_empty_frame", full_c >= 32 and full_s > 10.0, f"colors={full_c} std={full_s:.2f}"),
-    ("sky_region", sky_c >= 8 and sky_m > 15.0, f"colors={sky_c} mean_lum={sky_m:.2f}"),
-    ("logo_region", logo_c >= 16 and logo_s > 10.0, f"colors={logo_c} std={logo_s:.2f}"),
-    ("menu_text_region", menu_s > 12.0 and menu_b > 10, f"std={menu_s:.2f} bright_px={menu_b}"),
-    ("managed_log_menu", log_ok, "Vita: drew menu frame / main menu"),
-]
-lines = ["GXM Visual Oracle Structural Report — Case: menu"]
-failed = 0
-for name, ok, info in checks:
-    status = "PASS" if ok else "FAIL"
-    if not ok:
-        failed += 1
-    lines.append(f"  [{status}] {name}: {info}")
-report = "\n".join(lines) + "\n"
-open(path_report, "w", encoding="utf-8").write(report)
-print(report, end="")
-sys.exit(1 if failed else 0)
-PY
-    exit $?
-fi
 
 run_host_ref() {
     local ref_exe="$OUT_DIR/HostReference.exe"
@@ -395,43 +182,6 @@ run_gxm_leg() {
     fi
 }
 
-run_menu_gxm_leg() {
-    mkdir -p "$VITA_DATA"
-    rm -f "$VITA_DATA/managed.log" "$VITA_DATA/launcher.log"
-    cleanup_menu() {
-        bash "$RUNNER" stop >/dev/null 2>&1 || true
-    }
-    trap cleanup_menu EXIT
-
-    printf '==> Booting Terraria (TRRA00002) in Vita3K virtual display for menu case\n'
-    bash "$RUNNER" run --frontend sdl -l 2 -r TRRA00002
-
-    local ok=0
-    for _ in $(seq 1 180); do
-        if [ -f "$VITA_DATA/managed.log" ] && grep -qE 'Vita: drew (main menu|menu frame)' "$VITA_DATA/managed.log" 2>/dev/null; then
-            ok=1
-            break
-        fi
-        if grep -qE 'SIGSEGV|Unhandled|FATAL|ExceptionRaised' "$VITA3K_LOG" 2>/dev/null; then
-            break
-        fi
-        sleep 0.5
-    done
-
-    sleep 0.5
-    bash "$RUNNER" screenshot "$OUT_DIR/gxm-window.png" || true
-    cp -f "$VITA3K_LOG" "$OUT_DIR/gxm.log" || true
-    [ -f "$VITA_DATA/launcher.log" ] && cp -f "$VITA_DATA/launcher.log" "$OUT_DIR/gxm-launcher.log" || true
-    [ -f "$VITA_DATA/managed.log" ] && cp -f "$VITA_DATA/managed.log" "$OUT_DIR/managed.log" || true
-    bash "$RUNNER" stop
-    trap - EXIT
-
-    if [ "$ok" -ne 1 ]; then
-        printf 'ERROR: Menu did not reach "Vita: drew main menu" (see %s/gxm.log)\n' "$OUT_DIR" >&2
-        exit 1
-    fi
-}
-
 run_world_gxm_leg() {
     mkdir -p "$VITA_DATA"
     rm -f "$VITA_DATA/managed.log" "$VITA_DATA/launcher.log"
@@ -445,7 +195,7 @@ run_world_gxm_leg() {
 
     local menu_ok=0
     for _ in $(seq 1 180); do
-        if [ -f "$VITA_DATA/managed.log" ] && grep -qE 'Vita: drew (main menu|menu frame)' "$VITA_DATA/managed.log" 2>/dev/null; then
+        if [ -f "$VITA_DATA/managed.log" ] && grep -q 'Vita: drew main menu' "$VITA_DATA/managed.log" 2>/dev/null; then
             menu_ok=1
             break
         fi
@@ -455,7 +205,11 @@ run_world_gxm_leg() {
         sleep 0.5
     done
 
-    if [ "$menu_ok" -eq 1 ]; then
+    # Prefer the launcher's auto-input.txt timeline (deterministic, works even when
+    # the SDL keyboard mapping does not reach the game pad); fall back to xdotool.
+    if [ -f "$VITA_DATA/auto-input.txt" ]; then
+        printf '==> auto-input.txt present: the launcher drives the menu\n'
+    elif [ "$menu_ok" -eq 1 ]; then
         sleep 2
         local win
         win="$(bash "$RUNNER" windows | awk '/960/{print $1; exit}')"
@@ -471,7 +225,7 @@ run_world_gxm_leg() {
     fi
 
     local world_ok=0
-    for _ in $(seq 1 60); do
+    for _ in $(seq 1 180); do
         if [ -f "$VITA_DATA/managed.log" ] && grep -q 'Vita: drew gameplay frame' "$VITA_DATA/managed.log" 2>/dev/null; then
             world_ok=1
             break
@@ -484,6 +238,10 @@ run_world_gxm_leg() {
 
     sleep 0.5
     bash "$RUNNER" screenshot "$OUT_DIR/gxm-window.png" >/dev/null 2>&1 || true
+    # The first gameplay frame can still be the loading transition (HUD over a
+    # black backdrop), so also capture the settled frame for the report.
+    sleep 8
+    bash "$RUNNER" screenshot "$OUT_DIR/gxm-after.png" >/dev/null 2>&1 || true
     cp -f "$VITA3K_LOG" "$OUT_DIR/gxm.log" || true
     [ -f "$VITA_DATA/launcher.log" ] && cp -f "$VITA_DATA/launcher.log" "$OUT_DIR/gxm-launcher.log" || true
     [ -f "$VITA_DATA/managed.log" ] && cp -f "$VITA_DATA/managed.log" "$OUT_DIR/managed.log" || true
@@ -502,7 +260,9 @@ if [ "$CASE" = "world" ]; then
         run_world_gxm_leg
     fi
     [ -f "$OUT_DIR/gxm-window.png" ] || { printf 'ERROR: missing %s/gxm-window.png\n' "$OUT_DIR" >&2; exit 2; }
-    python3 - "$OUT_DIR/gxm-window.png" "$OUT_DIR/gxm.png" "$OUT_DIR/report.txt" "$OUT_DIR/managed.log" <<'PY'
+    WORLD_FRAME="$OUT_DIR/gxm-after.png"
+    [ -f "$WORLD_FRAME" ] || WORLD_FRAME="$OUT_DIR/gxm-window.png"
+    python3 - "$WORLD_FRAME" "$OUT_DIR/gxm.png" "$OUT_DIR/report.txt" "$OUT_DIR/managed.log" <<'PY'
 import math, os, subprocess, sys
 
 path_win, path_gxm, path_report, path_log = sys.argv[1:5]
