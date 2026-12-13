@@ -53,6 +53,8 @@ elif [[ "${1:-}" == --managed || "${1:-}" == --managed-effect ]]; then
     if [[ "$1" == --managed-effect ]]; then
         cp "$ROOT/work/gxm-effects/report/ScreenShader/effect.fxb" "$data/managed/ScreenShader.fxb"
         cp "$ROOT/work/gxm-effects/report/SpriteEffect/effect.fxb" "$data/managed/SpriteEffect.fxb"
+        cp "$ROOT/work/gxm-effects/report/PixelShader/effect.fxb" "$data/managed/PixelShader.fxb"
+        cp "$ROOT/work/gxm-effects/report/TileShader/effect.fxb" "$data/managed/TileShader.fxb"
         csharp_flags+=(-define:GXMEFFECT)
         xna_effect=1
     fi

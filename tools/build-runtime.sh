@@ -46,7 +46,9 @@ rows = [line.split('\t') for line in (report / 'report/ScreenShader/passes.tsv')
 if not any(row[:7] == ['pass', '0', '9', 'Technique1', 'MonoFix', '-1', '10'] for row in rows):
     raise SystemExit('The effect probe requires the known ScreenShader MonoFix pass')
 for name, file in [('fragment', 'compiler-report/ScreenShader/10.gxp'), ('dx9', 'report/ScreenShader/10.dx9'),
-                   ('sprite_vertex_dx9', 'report/SpriteEffect/3.dx9'), ('sprite_fragment_dx9', 'report/SpriteEffect/4.dx9')]:
+                   ('sprite_vertex_dx9', 'report/SpriteEffect/3.dx9'), ('sprite_fragment_dx9', 'report/SpriteEffect/4.dx9'),
+                   ('screen_default_dx9', 'report/ScreenShader/1.dx9'), ('pixel_default_dx9', 'report/PixelShader/1.dx9'),
+                   ('tile_default_dx9', 'report/TileShader/1.dx9')]:
     data = (report / file).read_bytes()
     if name == 'fragment' and not data.startswith(b'GXP\0'):
         raise SystemExit('Expected compiled GXP for ScreenShader stage 10')

@@ -9,8 +9,16 @@ extern const unsigned char gxm_effect_dx9[];
 extern const unsigned gxm_effect_dx9_size;
 extern const unsigned char gxm_sprite_vertex_dx9[], gxm_sprite_fragment_dx9[];
 extern const unsigned gxm_sprite_vertex_dx9_size, gxm_sprite_fragment_dx9_size;
+extern const unsigned char gxm_effect_screen_default_dx9[], gxm_effect_pixel_default_dx9[];
+extern const unsigned char gxm_effect_tile_default_dx9[];
+extern const unsigned gxm_effect_screen_default_dx9_size, gxm_effect_pixel_default_dx9_size;
+extern const unsigned gxm_effect_tile_default_dx9_size;
 
-typedef enum { STAGE_UNSUPPORTED, STAGE_MONOFIX, STAGE_SPRITE_VERTEX, STAGE_SPRITE_FRAGMENT } StageKind;
+/* The Default fragment stages of SpriteEffect, ScreenShader, PixelShader and
+ * TileShader are all texel * vertex color, which the packed pipeline already
+ * computes; they need no effect fragment program. */
+typedef enum { STAGE_UNSUPPORTED, STAGE_MONOFIX, STAGE_SPRITE_VERTEX, STAGE_SPRITE_FRAGMENT,
+               STAGE_PASSTHROUGH } StageKind;
 
 typedef struct {
     const MOJOSHADER_parseData *parsed;
@@ -44,6 +52,9 @@ static void *MOJOSHADERCALL parse_stage(const void *context, const char *entry,
     if (length == gxm_effect_dx9_size && !memcmp(tokens, gxm_effect_dx9, length)) stage->kind = STAGE_MONOFIX;
     else if (length == gxm_sprite_vertex_dx9_size && !memcmp(tokens, gxm_sprite_vertex_dx9, length)) stage->kind = STAGE_SPRITE_VERTEX;
     else if (length == gxm_sprite_fragment_dx9_size && !memcmp(tokens, gxm_sprite_fragment_dx9, length)) stage->kind = STAGE_SPRITE_FRAGMENT;
+    else if (length == gxm_effect_screen_default_dx9_size && !memcmp(tokens, gxm_effect_screen_default_dx9, length)) stage->kind = STAGE_PASSTHROUGH;
+    else if (length == gxm_effect_pixel_default_dx9_size && !memcmp(tokens, gxm_effect_pixel_default_dx9, length)) stage->kind = STAGE_PASSTHROUGH;
+    else if (length == gxm_effect_tile_default_dx9_size && !memcmp(tokens, gxm_effect_tile_default_dx9, length)) stage->kind = STAGE_PASSTHROUGH;
     return stage;
 }
 
@@ -158,7 +169,9 @@ void FNA3D_ApplyEffect(FNA3D_Device *d, FNA3D_Effect *handle, uint32_t index, vo
     }
     bool sprite = vertex && vertex->kind == STAGE_SPRITE_VERTEX && fragment && fragment->kind == STAGE_SPRITE_FRAGMENT;
     bool mono_fix = !vertex && fragment && fragment->kind == STAGE_MONOFIX;
-    if (!sprite && !mono_fix) { gxm_fna_store_effect(d, NULL, -ENOTSUP); return; }
+    bool passthrough = !vertex && fragment &&
+        (fragment->kind == STAGE_PASSTHROUGH || fragment->kind == STAGE_SPRITE_FRAGMENT);
+    if (!sprite && !mono_fix && !passthrough) { gxm_fna_store_effect(d, NULL, -ENOTSUP); return; }
 
     /* MonoFix uses c0 from a preshader. Let the original effect evaluator run
      * it, then bind the resulting register to the matching native program.
@@ -170,7 +183,8 @@ void FNA3D_ApplyEffect(FNA3D_Device *d, FNA3D_Effect *handle, uint32_t index, vo
     MOJOSHADER_effectEndPass(effect);
     MOJOSHADER_effectEnd(effect);
     if (sprite) gxm_fna_store_effect(d, NULL, gxm_fna_store_sprite_transform(d, handle->vertex_constants));
-    else gxm_fna_store_effect(d, handle->fragment_constants, 0);
+    else if (mono_fix) gxm_fna_store_effect(d, handle->fragment_constants, 0);
+    else gxm_fna_store_effect(d, NULL, 0); /* Passthrough: packed pipeline samples texel * vertex color. */
 }
 
 void FNA3D_CloneEffect(FNA3D_Device *d, FNA3D_Effect *source, FNA3D_Effect **result, void **data)

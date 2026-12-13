@@ -69,6 +69,13 @@ internal static unsafe class ManagedProbe
         return effect;
     }
 
+    private static void ApplyDefaultPass(IntPtr device, IntPtr effect)
+    {
+        /* The Default fragment passes only multiply texel by vertex color. */
+        var changes = new EffectChanges();
+        FNA3D_ApplyEffect(device, effect, 0, ref changes);
+    }
+
     private static void ApplySprite(IntPtr device, IntPtr effect, IntPtr data, float translation)
     {
         float* rows = stackalloc float[16] {
@@ -294,6 +301,8 @@ internal static unsafe class ManagedProbe
 #if GXMEFFECT
         IntPtr effect = IntPtr.Zero;
         IntPtr sprite = IntPtr.Zero;
+        IntPtr pixelEffect = IntPtr.Zero;
+        IntPtr tileEffect = IntPtr.Zero;
 #endif
         try
         {
@@ -318,6 +327,8 @@ internal static unsafe class ManagedProbe
 #if GXMEFFECT
             effect = LoadEffect(device, "ScreenShader", out var effectData);
             sprite = LoadEffect(device, "SpriteEffect", out var spriteData);
+            pixelEffect = LoadEffect(device, "PixelShader", out var pixelData);
+            tileEffect = LoadEffect(device, "TileShader", out var tileData);
 #endif
             texture = FNA3D_CreateTexture2D(device, 0, 1, 1, 1, 0);
             uint white = uint.MaxValue;
@@ -355,6 +366,9 @@ internal static unsafe class ManagedProbe
 #if GXMEFFECT
                 const uint firstTint = uint.MaxValue, secondTint = uint.MaxValue, thirdTint = uint.MaxValue;
                 ApplySprite(device, sprite, spriteData, -96);
+                ApplyDefaultPass(device, effect);
+                ApplyDefaultPass(device, pixelEffect);
+                ApplyDefaultPass(device, tileEffect);
                 ApplyMonoFix(device, effect, effectData, new Color { R = 0.94f, A = 1 });
 #else
                 const uint firstTint = 0xFF0000F0, secondTint = 0xFF00F000, thirdTint = 0xFF00F0F0;
@@ -443,6 +457,8 @@ internal static unsafe class ManagedProbe
         finally
         {
 #if GXMEFFECT
+            FNA3D_AddDisposeEffect(device, tileEffect);
+            FNA3D_AddDisposeEffect(device, pixelEffect);
             FNA3D_AddDisposeEffect(device, sprite);
             FNA3D_AddDisposeEffect(device, effect);
 #endif
