@@ -14,8 +14,8 @@ arm-vita-eabi-gcc -O2 -Wall -Wextra -Werror -Wl,-q \
     "$HERE/main.c" -o "$OUT/gxm-probe.elf" "${sdl_libs[@]}"
 
 symbols=$(arm-vita-eabi-nm "$OUT/gxm-probe.elf")
-if ! rg -q ' [Tt] sceGxmDraw$' <<< "$symbols" ||
-    rg -q ' [Tt] (vgl[A-Z]|gl[A-Z]|egl[A-Z]|SDL_GL_CreateContext_REAL$)' <<< "$symbols"; then
+if ! grep -qE ' [Tt] sceGxmDraw$' <<< "$symbols" ||
+    grep -qE ' [Tt] (vgl[A-Z]|gl[A-Z]|egl[A-Z]|SDL_GL_CreateContext_REAL$)' <<< "$symbols"; then
     echo 'ERROR: expected sceGxmDraw and no OpenGL implementation in the probe' >&2
     exit 1
 fi

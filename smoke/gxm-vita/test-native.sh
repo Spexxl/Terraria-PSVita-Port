@@ -73,10 +73,10 @@ fi
 
 bash "$runner" run --frontend sdl -l 2 "$vpk"
 for (( attempt=0; attempt<100; ++attempt )); do
-    if rg -qF "$expected" "$log" 2>/dev/null; then break; fi
+    if grep -qF "$expected" "$log" 2>/dev/null; then break; fi
     sleep 0.2
 done
-rg -qF "$expected" "$log"
+grep -qF "$expected" "$log"
 
 # Let the final buffer reach the display before reading the host window.
 sleep 0.5

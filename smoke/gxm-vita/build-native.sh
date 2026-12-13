@@ -26,7 +26,7 @@ arm-vita-eabi-gcc -g -O2 -Wall -Wextra -Werror -Wl,-q -I "$ROOT/launcher/gxm" \
     "$ROOT/launcher/gxm/fna3d.c" "$BUILD/shaders.c" \
     -lSceGxm_stub -lSceDisplay_stub -lSceCtrl_stub -o "$BUILD/native.elf"
 symbols=$(arm-vita-eabi-nm "$BUILD/native.elf")
-if ! rg -q ' [Tt] sceGxmDraw$' <<< "$symbols" || rg -q ' [Tt] (SDL_|vgl[A-Z]|gl[A-Z]|egl[A-Z])' <<< "$symbols"; then
+if ! grep -qE ' [Tt] sceGxmDraw$' <<< "$symbols" || grep -qE ' [Tt] (SDL_|vgl[A-Z]|gl[A-Z]|egl[A-Z])' <<< "$symbols"; then
     echo 'ERROR: expected only the native GXM graphics path' >&2
     exit 1
 fi

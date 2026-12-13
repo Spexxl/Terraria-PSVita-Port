@@ -134,7 +134,7 @@ if [ "${RUNTIME_MIXED_AOT:-0}" = 1 ]; then
 fi
 if [ "${RUNTIME_GXM_PROBE:-0}" = 1 ]; then
     symbols=$(arm-vita-eabi-nm "$OUT/launcher.elf")
-    if ! rg -q ' [Tt] sceGxmDraw$' <<< "$symbols" || rg -q ' [Tt] (vgl[A-Z]|gl[A-Z]|egl[A-Z])' <<< "$symbols"; then
+    if ! grep -qE ' [Tt] sceGxmDraw$' <<< "$symbols" || grep -qE ' [Tt] (vgl[A-Z]|gl[A-Z]|egl[A-Z])' <<< "$symbols"; then
         echo 'ERROR: expected SceGxm and no OpenGL implementation in the Mono probe' >&2
         exit 1
     fi
