@@ -775,6 +775,12 @@
     "After": "\tprotected override void EndDraw()\n\t{\n\t\tusing var _vitaEndDrawProfile = VitaLaunch.MeasureEndDraw();"
   },
   {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Run one variable-step update per draw on Vita so a slow frame cannot enter FNA's fixed-step catch-up loop",
+    "Before": "\t\t\telse\n\t\t\t{\n\t\t\t\tbase.IsFixedTimeStep = true;\n\t\t\t\tgraphics.SynchronizeWithVerticalRetrace = true;\n\t\t\t}",
+    "After": "\t\t\telse\n\t\t\t{\n\t\t\t\t// Vita: FNA clamps accumulated time to 500 ms and then runs up to 30 fixed\n\t\t\t\t// updates per draw. When one update is slower than 16.7 ms on the console,\n\t\t\t\t// that catch-up never drains and a single load stall pins the frame loop at\n\t\t\t\t// ~30 updates. Run one variable-step update per draw instead.\n\t\t\t\tbase.IsFixedTimeStep = false;\n\t\t\t\tgraphics.SynchronizeWithVerticalRetrace = true;\n\t\t\t}"
+  },
+  {
     "File": "Terraria/Terraria/TimeLogger.cs",
     "Reason": "Skip per-frame TimeLogger median/p90 Array.Sort when diagnostic overlay and file logging are disabled",
     "Before": "\t\tpublic void StartNextFrame()\n\t\t{\n\t\t\tif (used[next])\n\t\t\t{\n\t\t\t\tprevious = values[next];\n\t\t\t}\n\t\t\tif (count < values.Length)\n\t\t\t{\n\t\t\t\tcount++;\n\t\t\t}\n\t\t\tnext = (next + 1) % values.Length;\n\t\t\tusedCount = 0;\n\t\t\tfor (int i = 0; i < count; i++)\n\t\t\t{\n\t\t\t\tif (used[i])\n\t\t\t\t{\n\t\t\t\t\t_sort[usedCount++] = values[i];\n\t\t\t\t}\n\t\t\t}\n\t\t\tif (usedCount > 0)\n\t\t\t{\n\t\t\t\tArray.Sort(_sort, 0, usedCount);\n\t\t\t\tmedian = Quantile(_sort, usedCount, 0.5f);\n\t\t\t\tp90 = Quantile(_sort, usedCount, 0.9f);\n\t\t\t\tmax = Quantile(_sort, usedCount, 1f);\n\t\t\t}\n\t\t\telse\n\t\t\t{\n\t\t\t\tprevious = (median = (p90 = (max = 0)));\n\t\t\t}\n\t\t\tvalues[next] = 0;\n\t\t\tused[next] = false;\n\t\t}",
