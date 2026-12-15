@@ -1,0 +1,102 @@
+diff --git a/src/spirv/spirv_cross_adapter.cpp b/src/spirv/spirv_cross_adapter.cpp
+index 0000000..0000000
+--- a/src/spirv/spirv_cross_adapter.cpp
++++ b/src/spirv/spirv_cross_adapter.cpp
+@@ -245,6 +245,11 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+             uint32_t count = 0;
+             std::vector<backend::TypedValue> values;
+         };
++        struct InsertLanes {
++            backend::TypedValue base{};
++            std::array<backend::TypedValue,4> lanes{};
++            uint8_t mask = 0;
++        };
+         struct RgbInsertChain {
+             backend::TypedValue base{};
+             backend::TypedValue rgb{};
+@@ -261,6 +266,7 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+         std::unordered_map<uint32_t, std::array<uint16_t,2>> matrix_products;
+         std::unordered_map<uint32_t, ExtractInfo> extracts;
+         std::unordered_map<uint32_t, RgbInsertChain> rgb_insert_chains;
++        std::unordered_map<uint32_t, InsertLanes> insert_lanes;
+         std::unordered_set<uint32_t> composite_insert_operands;
+         std::unordered_set<uint32_t> composite_construct_operands;
+         std::unordered_map<uint32_t, uint32_t> constants;
+@@ -944,12 +950,10 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+             } else if (op==spv::OpCompositeInsert && count==6) {
+                 const auto result_type=typed_type(compiler.get_type(args[0]));
+                 const auto extracted=extracts.find(args[2]);
+-                if (result_type!=backend::TypedType::F32x4 || extracted==extracts.end() ||
+-                    extracted->second.source.type()!=backend::TypedType::F32x3 || args[4]>=3 ||
+-                    extracted->second.component!=args[4]) {
+-                    error="OpCompositeInsert is outside the validated float3-to-RGB chain";
+-                    return false;
+-                }
++                const bool rgb_chain = result_type==backend::TypedType::F32x4 &&
++                    extracted!=extracts.end() && extracted->second.source.type()==backend::TypedType::F32x3 &&
++                    args[4]<3 && extracted->second.component==args[4];
++                if (rgb_chain) {
+                 RgbInsertChain chain{};
+                 if (args[4]==0) {
+                     const auto base=values.find(args[3]);
+@@ -979,6 +983,60 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+                     }
+                     values[args[1]]=dst;
+                 }
++                } else {
++                // Generalized per-lane inserts for float4 partial writes
++                // (float4.xy/.zw lowered by SPIRV-Tools to extract/insert
++                // pairs over a known base). Materialize eager compose of
++                // the tracked lanes, extracting untouched lanes from base.
++                const auto object=values.find(args[2]);
++                if (result_type!=backend::TypedType::F32x4 || args[4]>=4 ||
++                    object==values.end() || object->second.type()!=backend::TypedType::F32) {
++                    error="OpCompositeInsert is outside the validated float3-to-RGB chain";
++                    return false;
++                }
++                InsertLanes chain{};
++                if (const auto prior=insert_lanes.find(args[3]); prior!=insert_lanes.end()) {
++                    chain=prior->second;
++                } else if (const auto base=values.find(args[3]);
++                           base!=values.end() && base->second.type()==backend::TypedType::F32x4) {
++                    chain.base=base->second;
++                } else if (const auto lit=float_vector_constants.find(args[3]);
++                           lit!=float_vector_constants.end()) {
++                    chain.base=program.literal_f32x4(lit->second);
++                    if (chain.base.kind()==backend::TypedValueKind::None) {
++                        error="failed to materialize float4 insert base constant";
++                        return false;
++                    }
++                    values[args[3]]=chain.base;
++                } else {
++                    error="OpCompositeInsert has unresolved float4 base";
++                    return false;
++                }
++                chain.lanes[args[4]]=object->second;
++                chain.mask=static_cast<uint8_t>(chain.mask | (1u<<args[4]));
++                std::array<backend::TypedValue,4> lanes{};
++                for (uint8_t lane=0;lane<4;++lane) {
++                    if ((chain.mask>>lane)&1u) {
++                        lanes[lane]=chain.lanes[lane];
++                    } else {
++                        const auto extracted_lane=program.make_value<backend::TypedType::F32>();
++                        if (extracted_lane.kind()==backend::TypedValueKind::None ||
++                            !program.emit<backend::TypedOpcode::FloatExtract>(
++                                lane,extracted_lane,chain.base)) {
++                            error="failed to extract untouched float4 insert lane";
++                            return false;
++                        }
++                        lanes[lane]=extracted_lane;
++                    }
++                }
++                const auto composed=program.compose_f32x4(lanes);
++                if (composed.kind()==backend::TypedValueKind::None) {
++                    error="failed to compose float4 insert result";
++                    return false;
++                }
++                values[args[1]]=composed;
++                insert_lanes[args[1]]=chain;
++                }
+             } else if (op == spv::OpVectorShuffle) {
+                 const auto result_type = typed_type(compiler.get_type(args[0]));
+                 const auto source = values.find(args[2]);

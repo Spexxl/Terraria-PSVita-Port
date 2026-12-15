@@ -1,5 +1,11 @@
 [
   {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Default the Vita interface to a readable scale while preserving saved user settings",
+    "Before": "newDefaultUIScale = displayHeight / 1080f * 1.1f;",
+    "After": "newDefaultUIScale = 0.75f;"
+  },
+  {
     "File": "ReLogic/ReLogic.OS/Platform.cs",
     "Reason": "Select the Vita services without loading WinForms",
     "Before": "using ReLogic.OS.Windows;",
@@ -773,6 +779,12 @@
     "Reason": "Measure EndDraw and SwapWindow presentation phase without per-frame allocation",
     "Before": "\tprotected override void EndDraw()\n\t{",
     "After": "\tprotected override void EndDraw()\n\t{\n\t\tusing var _vitaEndDrawProfile = VitaLaunch.MeasureEndDraw();"
+  },
+  {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Run one variable-step update per draw on Vita so a slow frame cannot enter FNA's fixed-step catch-up loop",
+    "Before": "\t\t\telse\n\t\t\t{\n\t\t\t\tbase.IsFixedTimeStep = true;\n\t\t\t\tgraphics.SynchronizeWithVerticalRetrace = true;\n\t\t\t}",
+    "After": "\t\t\telse\n\t\t\t{\n\t\t\t\t// Vita: FNA clamps accumulated time to 500 ms and then runs up to 30 fixed\n\t\t\t\t// updates per draw. When one update is slower than 16.7 ms on the console,\n\t\t\t\t// that catch-up never drains and a single load stall pins the frame loop at\n\t\t\t\t// ~30 updates. Run one variable-step update per draw instead.\n\t\t\t\tbase.IsFixedTimeStep = false;\n\t\t\t\tgraphics.SynchronizeWithVerticalRetrace = true;\n\t\t\t}"
   },
   {
     "File": "Terraria/Terraria/TimeLogger.cs",

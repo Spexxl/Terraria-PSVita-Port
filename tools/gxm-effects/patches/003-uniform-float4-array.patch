@@ -1,0 +1,79 @@
+diff --git a/src/spirv/spirv_cross_adapter.cpp b/src/spirv/spirv_cross_adapter.cpp
+index 0000000..0000000
+--- a/src/spirv/spirv_cross_adapter.cpp
++++ b/src/spirv/spirv_cross_adapter.cpp
+@@ -213,6 +213,9 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+             bool matrix = false;
+             bool matrix_array = false;
+             bool vector_array_one = false;
++            bool vector_array = false;
++            std::vector<backend::TypedValue> element_values;
++            std::vector<uint16_t> element_resources;
+             bool supported = false;
+         };
+         struct ExtractInfo {
+@@ -420,6 +423,37 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+                     members[member]=std::move(info);
+                     continue;
+                 }
++                // MojoShader HLSL packs every constant into one
++                // float4 uniforms_float4[N] member. Register each element
++                // as its own float4 uniform at successive 4-word offsets,
++                // mirroring the mat4-array handling above.
++                if (member_type.basetype==spirv_cross::SPIRType::Float && member_type.width==32 &&
++                    member_type.columns==1 && member_type.vecsize==4 &&
++                    member_type.array.size()==1 && member_type.array[0]>=2 && member_type.array[0]<=16) {
++                    const uint32_t count=member_type.array[0];
++                    const uint16_t index=allocate_uniform_words(static_cast<uint16_t>(4u*count),true);
++                    UniformMember info{};
++                    info.name=member_name;
++                    info.vector_array=true;
++                    info.supported=true;
++                    for (uint32_t element=0;element<count;++element) {
++                        const uint16_t word_index=static_cast<uint16_t>(index+element*4u);
++                        const auto value=program.uniform(backend::TypedType::F32x4,word_index);
++                        if (value.kind()==backend::TypedValueKind::None) {
++                            error="failed to create float4-array Typed uniform element";
++                            return false;
++                        }
++                        uint16_t element_resource=0;
++                        if (!add_resource(backend::TypedResourceKind::Uniform,value,backend::TypedType::F32x4,
++                                          member_name,word_index,backend::TypedSemantic::None,0,element_resource)) return false;
++                        info.element_values.push_back(value);
++                        info.element_resources.push_back(element_resource);
++                    }
++                    info.value=info.element_values.front();
++                    info.resource=info.element_resources.front();
++                    members[member]=std::move(info);
++                    continue;
++                }
+                 const auto type = typed_type(member_type);
+                 // Active but unsupported members fail closed if reached below.
+                 if (type == backend::TypedType::Invalid) {
+@@ -795,6 +829,26 @@ bool spirv_cross_to_typed_shader(const std::vector<uint32_t> &words,
+                             return false;
+                         }
+                         input_access_chains[args[1]]={uniform.value,component_it->second};
++                    } else if (count==6 && uniform.vector_array) {
++                        const auto element_it=constants.find(args[4]);
++                        if (element_it==constants.end() || element_it->second>=uniform.element_values.size()) {
++                            error="float4-array access is unresolved or outside the constant-index subset";
++                            return false;
++                        }
++                        auto element=uniform;
++                        element.value=uniform.element_values[element_it->second];
++                        element.resource=uniform.element_resources[element_it->second];
++                        element.vector_array=false;
++                        access_chain_members[args[1]]=std::move(element);
++                    } else if (count==7 && uniform.vector_array) {
++                        const auto element_it=constants.find(args[4]);
++                        const auto component_it=constants.find(args[5]);
++                        if (element_it==constants.end() || element_it->second>=uniform.element_values.size() ||
++                            component_it==constants.end() || component_it->second>=4) {
++                            error="float4-array component access is unresolved or out of range";
++                            return false;
++                        }
++                        input_access_chains[args[1]]={uniform.element_values[element_it->second],component_it->second};
+                     } else if (count==6 && !uniform.matrix) {
+                         const auto component_it=constants.find(args[4]);
+                         const uint8_t components=backend::typed_component_count(uniform.value.type());
