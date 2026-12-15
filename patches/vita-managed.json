@@ -1,5 +1,11 @@
 [
   {
+    "File": "Terraria/Terraria/Main.cs",
+    "Reason": "Default the Vita interface to a readable scale while preserving saved user settings",
+    "Before": "newDefaultUIScale = displayHeight / 1080f * 1.1f;",
+    "After": "newDefaultUIScale = 0.75f;"
+  },
+  {
     "File": "ReLogic/ReLogic.OS/Platform.cs",
     "Reason": "Select the Vita services without loading WinForms",
     "Before": "using ReLogic.OS.Windows;",
